@@ -1,39 +1,68 @@
 # Bacode Studio (Rust Edition)
 
-A clean-room, ultra-lightweight, blazing-fast **Barcode & 2D Code Desktop Studio** written in **Rust** (`tao` + `wry` native WebView2 + pure-Rust vector/raster barcode engine).
+**Bacode Studio** — โปรแกรมสร้างบาร์โค้ดและ QR Code สำหรับงานเดสก์ท็อปและงานโรงพิมพ์ พัฒนาด้วยภาษา **Rust** (`tao` + `wry` WebView2 + pure-Rust vector/raster engine) เน้นความเบา เร็ว คมชัด และใช้งานง่าย
 
-## Highlights
+A clean-room, ultra-lightweight, fast **Barcode & 2D Code Desktop Studio** written in **Rust** (`tao` + `wry` native WebView2 + pure-Rust vector/raster barcode engine).
 
-- **36 Symbologies Supported:**
-  - **1D Retail:** `EAN-13`, `EAN-8`, `UPC-A`, `UPC-E`, `ISBN-13` (with `ISBN-13:` header & 2/5-digit price add-on), `National Drug Code (NDC)`
-  - **1D Industrial:** `Code-128` (Auto optimal A/B/C switching & manual sets), `GS1-128` (FNC1 & Application Identifier parser), `Code-39`, `Code-93`, `Codabar`, `Interleaved 2 of 5`, `ITF-14` (with protective Bearer Bars), `Pharmacode`, `BC412`
+---
+
+## จุดเด่นภาษาไทย (Thai Overview)
+
+- **รองรับบาร์โค้ดมาตรฐานสากล 36 ชนิด:**
+  - **1D Retail:** `EAN-13`, `EAN-8`, `UPC-A`, `UPC-E`, `ISBN-13` (รองรับ Add-on 2/5 หลัก), `National Drug Code (NDC)`
+  - **1D Industrial:** `Code-128` (สลับชุด A/B/C อัตโนมัติ), `GS1-128` (FNC1 & Application Identifier), `Code-39`, `Code-93`, `Codabar`, `Interleaved 2 of 5`, `ITF-14` (พร้อม Bearer Bars), `Pharmacode`, `BC412`
   - **GS1 DataBar Family:** `DataBar Omnidirectional`, `DataBar Truncated`, `DataBar Stacked`, `DataBar Stacked Omnidirectional`, `DataBar Limited`, `DataBar Expanded`, `DataBar Expanded Stacked`
   - **2D Codes:** `QR Code`, `Wi-Fi QR Code`, `QR Code with vCard`, `EPC QR Code (SEPA)`, `Data Matrix (ECC 200)`, `GS1 DataMatrix`, `Aztec Code`, `PDF-417`
-  - **Postal 4-State & Height-Modulated:** `Australian Post`, `Royal Mail (RM4SCC)`, `KIX Code`, `USPS OneCode (Intelligent Mail)`, `USPS Planet`, `USPS Postnet`
-- **Prepress & Print-Ready Exports:**
-  - **PNG** at arbitrary resolution (`72`–`2400 DPI`, default `300 DPI`) with embedded `pHYs` physical pixels-per-meter metadata and procedural anti-aliased `OCR-B` vector glyphs
-  - **SVG** crisp millimeter-exact vector (`width="...mm"`, `shape-rendering="crispEdges"`)
-  - **PDF 1.4** pure-Rust vector prepress document
-  - **EPS** (`EPSF-3.0`) PostScript vector graphics
-  - **Bar Width Adjustment (BWR)** (`-0.20` to `+0.20 mm`) for ink-spread compensation
-  - **Quiet Zones & Corner Crop Marks**
-- **Batch & Clipboard Workflow:**
-  - Instant `Ctrl+C` copies high-DPI PNG directly to Windows clipboard
-  - Drag barcode from canvas
-  - Save reusable custom templates (`Presets`)
-  - Batch sequence & CSV multi-barcode folder exporter + A4 multi-sticker print sheet
+  - **Postal:** `Australian Post`, `Royal Mail (RM4SCC)`, `KIX Code`, `USPS OneCode (Intelligent Mail)`, `USPS Planet`, `USPS Postnet`
+- **คุณภาพระดับงานโรงพิมพ์ (Prepress Ready):**
+  - **K100 Overprint + Grayscale PNG** เป็นค่าเริ่มต้น: ส่งออก **PDF/EPS** เป็นสีดำ `CMYK (0/0/0/100)` พร้อม Overprint และส่งออก **PNG** เป็นโหมด Grayscale
+  - **ความคมชัด 1:1 ระหว่าง Preview และ Export:** ดึงโครงร่างฟอนต์ TrueType จาก Windows (`GetGlyphOutlineW`) มาระบายแบบ 8×8 supersampling ทำให้ตัวอักษรคมชัดไม่แตกเมื่อซูม
+  - **SVG / PDF 1.4 / EPS (`EPSF-3.0`) / PNG (`72–2400 DPI`):** หน่วยมิลลิเมตรแม่นยำ รองรับการชดเชยความหนาแท่ง (`Bar Width Adjustment`) และเส้นตัดขอบ (`Quiet Zones` & `Crop Marks`)
+- **เวิร์กโฟลว์รวดเร็ว:**
+  - ลากบาร์โค้ดจากหน้าจอไปวางในโปรแกรมออกแบบ (Illustrator, Word, Explorer ฯลฯ) ผ่านระบบ **Hotfolder + Windows OLE Drag & Drop (`CF_HDROP`)**
+  - กด `Ctrl+C` คัดลอก PNG ความละเอียดสูงลง Clipboard ทันที
+  - จำค่าล่าสุดที่สร้างสำเร็จแยกตามชนิดบาร์โค้ด, จำขนาด/ตำแหน่งหน้าต่าง, โหมดสี **Light / Dark**, และเลือกภาษาคำอธิบาย **TH / EN** ได้ในหน้าตั้งค่า (`☰`)
+  - โหมด **Batch** รันเลขหรือวางรายการจาก Excel/CSV เพื่อส่งออกทีละหลายไฟล์หรือสั่งพิมพ์ลงกระดาษ A4
 
-## CLI Mode
+---
+
+## Highlights (English)
+
+- **36 Symbologies Supported:** 1D Retail (`EAN-13`, `EAN-8`, `UPC-A`, `UPC-E`, `ISBN-13`, `NDC`), 1D Industrial (`Code-128`, `GS1-128`, `Code-39`, `Code-93`, `Codabar`, `I2of5`, `ITF-14`, `Pharmacode`, `BC412`), GS1 DataBar Family, 2D (`QR Code`, `Wi-Fi QR`, `vCard`, `EPC SEPA`, `Data Matrix`, `GS1 DataMatrix`, `Aztec`, `PDF-417`), and Postal codes.
+- **Prepress & Print-Ready Exports:**
+  - **K100 Overprint** (`CMYK 0 0 0 1` + Overprint in PDF/EPS) & **8-bit Grayscale PNG** by default
+  - **PNG** (`72`–`2400 DPI`) with embedded `pHYs` metadata and 8×8 supersampled TrueType glyph rendering
+  - **SVG** millimeter-exact crisp vector, **PDF 1.4**, and **EPS (`EPSF-3.0`)**
+  - **Bar Width Adjustment (BWR)** (`-0.20` to `+0.20 mm`), **Quiet Zones**, and **Corner Crop Marks**
+- **Workflow:**
+  - Native Windows OLE Drag & Drop from Hotfolder (`SVG`, `PNG`, `PDF`, or `EPS`)
+  - `Ctrl+C` high-DPI PNG clipboard copy, reusable `Presets`, `EN / TH` UI descriptions & tooltips, `Light / Dark` theme, and Batch sequence/CSV export & print sheet
+
+---
+
+## การใช้งานผ่าน Command Line (CLI Mode)
 
 ```powershell
-# Launch Desktop Studio GUI
+# เปิดโปรแกรม Desktop Studio GUI
 .\bacode-studio.exe
 
-# Export directly from CLI
-.\bacode-studio.exe -s code-128 -d "0696-S509989" -o barcode.png --dpi 300
+# ส่งออกไฟล์จาก CLI โดยตรง
+.\bacode-studio.exe -s code-128 -d "0696-S509989" -o barcode.png --dpi 600
 .\bacode-studio.exe -s ean-13 -d "8857200707558" -o product.svg
 .\bacode-studio.exe -s qr-code -d "https://example.org" -o qr.pdf
 
-# Run built-in 36-standard verification test suite
+# รันชุดทดสอบมาตรฐานทั้ง 36 ชนิดและตัวส่งออกไฟล์
 .\bacode-studio.exe --self-test
 ```
+
+## การคอมไพล์จากซอร์สโค้ด (Build from Source)
+
+```powershell
+cargo build --release
+```
+
+---
+
+## Credits
+
+Created by **tonwtch** · Repository: [hokpeephokpeep/Bacode-beta](https://github.com/hokpeephokpeep/Bacode-beta)
