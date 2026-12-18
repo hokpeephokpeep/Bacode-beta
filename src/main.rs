@@ -1,0 +1,972 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod drag;
+mod encoders;
+mod models;
+mod render;
+mod winfont;
+
+use models::{all_symbologies, BarcodeConfig, RenderResponse, SavedPreset};
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tao::dpi::{LogicalPosition, LogicalSize};
+use tao::event::{Event, WindowEvent};
+use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::window::{Icon, WindowBuilder};
+use wry::http::{Request, Response, StatusCode};
+use wry::WebViewBuilder;
+
+#[derive(Debug, Clone)]
+enum UserEvent {
+    StartDrag(PathBuf),
+}
+
+fn def_drag_format() -> String { "svg".into() }
+fn def_hotfolder() -> String {
+    let local_base = std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("APPDATA"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let hf = local_base.join("BacodeStudio").join("Hotfolder");
+    let _ = fs::create_dir_all(&hf);
+    hf.display().to_string()
+}
+fn def_true() -> bool { true }
+fn def_theme() -> String { "light".into() }
+fn def_win_w() -> f64 { 1180.0 }
+fn def_win_h() -> f64 { 760.0 }
+fn def_dpi() -> f64 { 600.0 }
+fn def_font() -> String { "OCR-B".into() }
+fn def_tab() -> String { "content".into() }
+fn def_cat() -> String { "All".into() }
+fn def_zoom() -> f64 { 3.5 }
+fn def_language() -> String { "th".into() }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AppSettings {
+    #[serde(default = "def_drag_format")]
+    drag_format: String,
+    #[serde(default = "def_hotfolder")]
+    hotfolder_path: String,
+    #[serde(default = "def_true")]
+    auto_clean_hotfolder: bool,
+    #[serde(default = "def_true")]
+    remember_history: bool,
+    #[serde(default)]
+    auto_copy_on_drag: bool,
+    #[serde(default = "def_theme")]
+    theme: String,
+    #[serde(default = "def_win_w")]
+    window_width: f64,
+    #[serde(default = "def_win_h")]
+    window_height: f64,
+    #[serde(default)]
+    window_x: Option<i32>,
+    #[serde(default)]
+    window_y: Option<i32>,
+    #[serde(default)]
+    window_maximized: bool,
+    #[serde(default = "def_dpi")]
+    default_dpi: f64,
+    #[serde(default = "def_font")]
+    default_font: String,
+    #[serde(default = "def_tab")]
+    active_tab: String,
+    #[serde(default = "def_cat")]
+    gallery_category: String,
+    #[serde(default = "def_zoom")]
+    zoom: f64,
+    #[serde(default = "def_true")]
+    auto_fit: bool,
+    #[serde(default = "def_language")]
+    language: String,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            drag_format: def_drag_format(),
+            hotfolder_path: def_hotfolder(),
+            auto_clean_hotfolder: true,
+            remember_history: true,
+            auto_copy_on_drag: false,
+            theme: def_theme(),
+            window_width: def_win_w(),
+            window_height: def_win_h(),
+            window_x: None,
+            window_y: None,
+            window_maximized: false,
+            default_dpi: def_dpi(),
+            default_font: def_font(),
+            active_tab: def_tab(),
+            gallery_category: def_cat(),
+            zoom: def_zoom(),
+            auto_fit: true,
+            language: def_language(),
+        }
+    }
+}
+
+const UI_HTML: &str = include_str!("ui.html");
+
+fn app_data_dir() -> PathBuf {
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let dir = base.join("BacodeStudio");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+fn presets_file_path() -> PathBuf {
+    app_data_dir().join("presets.json")
+}
+
+fn history_file_path() -> PathBuf {
+    app_data_dir().join("history.json")
+}
+
+fn settings_file_path() -> PathBuf {
+    app_data_dir().join("settings.json")
+}
+
+fn load_settings() -> AppSettings {
+    let path = settings_file_path();
+    if let Ok(bytes) = fs::read(&path) {
+        if let Ok(s) = serde_json::from_slice::<AppSettings>(&bytes) {
+            let _ = fs::create_dir_all(&s.hotfolder_path);
+            return s;
+        }
+    }
+    let def = AppSettings::default();
+    save_settings_to_disk(&def);
+    def
+}
+
+fn save_settings_to_disk(s: &AppSettings) {
+    let _ = fs::create_dir_all(&s.hotfolder_path);
+    let path = settings_file_path();
+    if let Ok(json) = serde_json::to_vec_pretty(s) {
+        let _ = fs::write(path, json);
+    }
+}
+
+fn load_presets() -> Vec<SavedPreset> {
+    let path = presets_file_path();
+    if let Ok(bytes) = fs::read(&path) {
+        if let Ok(list) = serde_json::from_slice::<Vec<SavedPreset>>(&bytes) {
+            return list;
+        }
+    }
+    Vec::new()
+}
+
+fn save_presets_to_disk(list: &[SavedPreset]) {
+    let path = presets_file_path();
+    if let Ok(json) = serde_json::to_vec_pretty(list) {
+        let _ = fs::write(path, json);
+    }
+}
+
+fn load_history() -> HashMap<String, BarcodeConfig> {
+    let path = history_file_path();
+    if let Ok(bytes) = fs::read(&path) {
+        if let Ok(map) = serde_json::from_slice::<HashMap<String, BarcodeConfig>>(&bytes) {
+            return map;
+        }
+    }
+    HashMap::new()
+}
+
+fn save_history_to_disk(map: &HashMap<String, BarcodeConfig>) {
+    let path = history_file_path();
+    if let Ok(json) = serde_json::to_vec_pretty(map) {
+        let _ = fs::write(path, json);
+    }
+}
+
+fn make_app_icon() -> Option<Icon> {
+    let size = 48u32;
+    let mut rgba = vec![0u8; (size * size * 4) as usize];
+    let s = size as f64;
+    let bars: &[(f64, f64, bool)] = &[
+        (0.215, 0.250, true),
+        (0.275, 0.305, true),
+        (0.345, 0.395, false),
+        (0.425, 0.455, false),
+        (0.485, 0.515, true),
+        (0.545, 0.605, false),
+        (0.635, 0.665, false),
+        (0.700, 0.730, true),
+        (0.755, 0.790, true),
+    ];
+    let sd_rr = |px: f64, py: f64, hw: f64, hh: f64, r: f64| -> f64 {
+        let qx = (px - 0.5).abs() - hw + r;
+        let qy = (py - 0.5).abs() - hh + r;
+        qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
+    };
+
+    for y in 0..size {
+        for x in 0..size {
+            let u = (x as f64 + 0.5) / s;
+            let v = (y as f64 + 0.5) / s;
+            let d_outer = sd_rr(u, v, 0.455, 0.455, 0.21);
+            if d_outer > 0.0 {
+                continue;
+            }
+            let t = ((v - 0.04) / 0.92).clamp(0.0, 1.0);
+            let mut cr = 14.0 * (1.0 - t) + 2.0 * t;
+            let mut cg = 165.0 * (1.0 - t) + 98.0 * t;
+            let mut cb = 233.0 * (1.0 - t) + 161.0 * t;
+
+            let d_card = sd_rr(u, v, 0.355, 0.295, 0.085);
+            if d_card <= 0.0 {
+                cr = 255.0;
+                cg = 255.0;
+                cb = 255.0;
+                for &(x0, x1, is_guard) in bars {
+                    let y_bot = if is_guard { 0.725 } else { 0.655 };
+                    if u >= x0 && u <= x1 && v >= 0.275 && v <= y_bot {
+                        cr = 15.0;
+                        cg = 23.0;
+                        cb = 42.0;
+                        break;
+                    }
+                }
+                if v >= 0.688 && v <= 0.725 && ((u >= 0.345 && u <= 0.455) || (u >= 0.545 && u <= 0.665)) {
+                    cr = 2.0;
+                    cg = 132.0;
+                    cb = 199.0;
+                }
+            }
+            let idx = ((y * size + x) * 4) as usize;
+            rgba[idx] = cr.round() as u8;
+            rgba[idx + 1] = cg.round() as u8;
+            rgba[idx + 2] = cb.round() as u8;
+            rgba[idx + 3] = 255;
+        }
+    }
+    Icon::from_rgba(rgba, size, size).ok()
+}
+
+fn build_json_response<T: Serialize>(payload: &T) -> Response<Cow<'static, [u8]>> {
+    let bytes = serde_json::to_vec(payload).unwrap_or_else(|_| b"{}".to_vec());
+    Response::builder()
+        .status(StatusCode::OK)
+        .header("Content-Type", "application/json; charset=utf-8")
+        .header("Access-Control-Allow-Origin", "*")
+        .header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        .header("Access-Control-Allow-Headers", "Content-Type")
+        .body(Cow::Owned(bytes))
+        .unwrap()
+}
+
+fn evaluate_render(cfg: &BarcodeConfig) -> RenderResponse {
+    match encoders::build_geometry(cfg) {
+        Ok(geom) => {
+            let svg = render::render_svg(&geom, cfg);
+            let dpi = cfg.resolution_dpi.clamp(72.0, 2400.0);
+            let pw = ((geom.width_mm * dpi / 25.4).round() as u32).max(1);
+            let ph = ((geom.height_mm * dpi / 25.4).round() as u32).max(1);
+            let fixed = encoders::auto_fix_for(cfg);
+            RenderResponse {
+                ok: true,
+                svg,
+                width_mm: geom.width_mm,
+                height_mm: geom.height_mm,
+                pixel_width: pw,
+                pixel_height: ph,
+                normalized_data: geom.normalized_data,
+                warning: geom.warning,
+                error: None,
+                can_fix: fixed.is_some(),
+                fixed_data: fixed,
+            }
+        }
+        Err(err) => {
+            let fixed = encoders::auto_fix_for(cfg);
+            RenderResponse {
+                ok: false,
+                svg: String::new(),
+                width_mm: 0.0,
+                height_mm: 0.0,
+                pixel_width: 0,
+                pixel_height: 0,
+                normalized_data: String::new(),
+                warning: None,
+                error: Some(err),
+                can_fix: fixed.is_some(),
+                fixed_data: fixed,
+            }
+        }
+    }
+}
+
+fn sanitize_filename(s: &str) -> String {
+    let mut out: String = s
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    out = out.trim_matches('_').to_string();
+    if out.is_empty() {
+        "barcode".into()
+    } else {
+        out.chars().take(60).collect()
+    }
+}
+
+fn write_export_bytes(path: &PathBuf, format: &str, cfg: &BarcodeConfig) -> Result<(), String> {
+    let geom = encoders::build_geometry(cfg)?;
+    match format {
+        "svg" => {
+            let svg = render::render_svg(&geom, cfg);
+            fs::write(path, svg.as_bytes()).map_err(|e| e.to_string())
+        }
+        "pdf" => {
+            let pdf = render::render_pdf(&geom, cfg);
+            fs::write(path, pdf).map_err(|e| e.to_string())
+        }
+        "eps" => {
+            let eps = render::render_eps(&geom, cfg);
+            fs::write(path, eps.as_bytes()).map_err(|e| e.to_string())
+        }
+        _ => {
+            let png = render::render_png(&geom, cfg)?;
+            fs::write(path, png).map_err(|e| e.to_string())
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportReq {
+    format: String,
+    config: BarcodeConfig,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavePresetReq {
+    title: String,
+    config: BarcodeConfig,
+}
+
+#[derive(Deserialize)]
+struct DeletePresetReq {
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchExportReq {
+    items: Vec<String>,
+    format: String,
+    config: BarcodeConfig,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchSvgReq {
+    items: Vec<String>,
+    config: BarcodeConfig,
+}
+
+fn run_cli(args: &[String]) -> i32 {
+    let mut sym = "code-128".to_string();
+    let mut data = "0696-S509989".to_string();
+    let mut out_path: Option<PathBuf> = None;
+    let mut dpi = 300.0f64;
+    let mut self_test = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--self-test" => {
+                self_test = true;
+                i += 1;
+            }
+            "--symbology" | "-s" if i + 1 < args.len() => {
+                sym = args[i + 1].clone();
+                i += 2;
+            }
+            "--data" | "-d" if i + 1 < args.len() => {
+                data = args[i + 1].clone();
+                i += 2;
+            }
+            "--dpi" if i + 1 < args.len() => {
+                dpi = args[i + 1].parse().unwrap_or(300.0);
+                i += 2;
+            }
+            "--out" | "-o" if i + 1 < args.len() => {
+                out_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--help" | "-h" => {
+                println!(
+                    "Bacode Studio 1.0 (Rust)\nUsage:\n  bacode-studio.exe                       Launch desktop GUI\n  bacode-studio.exe -s code-128 -d DATA -o out.png [--dpi 300]\n  bacode-studio.exe --self-test           Verify all 36 barcode standards"
+                );
+                return 0;
+            }
+            _ => i += 1,
+        }
+    }
+
+    if self_test {
+        let syms = all_symbologies();
+        for meta in &syms {
+            let mut cfg = BarcodeConfig::default();
+            cfg.symbology = meta.id.clone();
+            cfg.data = meta.default_data.clone();
+            cfg.addon = meta.default_addon.clone();
+            let geom = match encoders::build_geometry(&cfg) {
+                Ok(g) => g,
+                Err(e) => {
+                    eprintln!("FAIL [{}]: {}", meta.id, e);
+                    return 1;
+                }
+            };
+            if geom.bars.is_empty() || geom.width_mm <= 0.0 || geom.height_mm <= 0.0 {
+                eprintln!("FAIL [{}]: empty geometry", meta.id);
+                return 1;
+            }
+            let svg = render::render_svg(&geom, &cfg);
+            if !svg.starts_with("<svg") {
+                eprintln!("FAIL [{}]: invalid SVG", meta.id);
+                return 1;
+            }
+        }
+        // Also verify PNG, PDF, and EPS exporters
+        let cfg = BarcodeConfig::default();
+        let geom = encoders::build_geometry(&cfg).unwrap();
+        let png = render::render_png(&geom, &cfg).unwrap();
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        let pdf = render::render_pdf(&geom, &cfg);
+        assert!(pdf.starts_with(b"%PDF-1.4"));
+        let eps = render::render_eps(&geom, &cfg);
+        assert!(eps.starts_with("%!PS-Adobe-3.0 EPSF-3.0"));
+        println!("SELF_TEST_OK: All {} symbologies + SVG/PNG/PDF/EPS exporters verified.", syms.len());
+        return 0;
+    }
+
+    if let Some(path) = out_path {
+        let mut cfg = BarcodeConfig::default();
+        cfg.symbology = sym;
+        cfg.data = data;
+        cfg.resolution_dpi = dpi;
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("png")
+            .to_lowercase();
+        if let Err(e) = write_export_bytes(&path, &ext, &cfg) {
+            eprintln!("Export failed: {}", e);
+            return 1;
+        }
+        println!("Saved {}", path.display());
+        return 0;
+    }
+
+    0
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if !args.is_empty() {
+        let code = run_cli(&args);
+        std::process::exit(code);
+    }
+    launch_gui();
+}
+
+#[inline(never)]
+fn launch_gui() {
+    let presets_state = Arc::new(Mutex::new(load_presets()));
+    let history_state = Arc::new(Mutex::new(load_history()));
+    let settings_state = Arc::new(Mutex::new(load_settings()));
+
+    let init_settings = settings_state.lock().unwrap().clone();
+    let w_clamped = init_settings.window_width.clamp(780.0, 3840.0);
+    let h_clamped = init_settings.window_height.clamp(560.0, 2160.0);
+
+    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    let proxy = event_loop.create_proxy();
+    let mut wb = WindowBuilder::new()
+        .with_title("Bacode Studio")
+        .with_inner_size(LogicalSize::new(w_clamped, h_clamped))
+        .with_min_inner_size(LogicalSize::new(780.0, 560.0))
+        .with_maximized(init_settings.window_maximized)
+        .with_window_icon(make_app_icon());
+
+    if let (Some(wx), Some(wy)) = (init_settings.window_x, init_settings.window_y) {
+        if (-32000..=16000).contains(&wx) && (-32000..=16000).contains(&wy) {
+            wb = wb.with_position(LogicalPosition::new(wx, wy));
+        }
+    }
+
+    let window = wb.build(&event_loop).expect("Failed to create native window");
+
+    let presets_for_handler = Arc::clone(&presets_state);
+    let history_for_handler = Arc::clone(&history_state);
+    let settings_for_handler = Arc::clone(&settings_state);
+    let settings_for_loop = Arc::clone(&settings_state);
+
+    let _webview = WebViewBuilder::new()
+        .with_asynchronous_custom_protocol("bacode".into(), move |_webview_id, req: Request<Vec<u8>>, responder| {
+            if req.method() == "OPTIONS" {
+                responder.respond(build_json_response(&serde_json::json!({ "ok": true })));
+                return;
+            }
+
+            let path = req.uri().path().trim_matches('/').to_string();
+            let body = req.body().clone();
+
+            match path.as_str() {
+                "" | "index.html" => {
+                    let resp = Response::builder()
+                        .status(StatusCode::OK)
+                        .header("Content-Type", "text/html; charset=utf-8")
+                        .body(Cow::Borrowed(UI_HTML.as_bytes()))
+                        .unwrap();
+                    responder.respond(resp);
+                }
+                "init" => {
+                    let syms = all_symbologies();
+                    let presets = presets_for_handler.lock().unwrap().clone();
+                    let history = history_for_handler.lock().unwrap().clone();
+                    let mut thumbs: HashMap<String, String> = HashMap::with_capacity(syms.len() + presets.len());
+
+                    for s in &syms {
+                        let cfg = if let Some(saved) = history.get(&s.id) {
+                            saved.clone()
+                        } else {
+                            let mut c = BarcodeConfig::default();
+                            c.symbology = s.id.clone();
+                            c.data = s.default_data.clone();
+                            c.addon = s.default_addon.clone();
+                            c
+                        };
+                        if let Ok(geom) = encoders::build_geometry(&cfg) {
+                            thumbs.insert(s.id.clone(), render::render_svg(&geom, &cfg));
+                        }
+                    }
+                    for p in &presets {
+                        if let Ok(geom) = encoders::build_geometry(&p.config) {
+                            thumbs.insert(p.id.clone(), render::render_svg(&geom, &p.config));
+                        }
+                    }
+
+                    responder.respond(build_json_response(&serde_json::json!({
+                        "symbologies": syms,
+                        "presets": presets,
+                        "history": history,
+                        "settings": *settings_for_handler.lock().unwrap(),
+                        "thumbs": thumbs,
+                        "appInfo": {
+                            "version": env!("CARGO_PKG_VERSION"),
+                            "buildDate": env!("BACODE_BUILD_DATE"),
+                            "author": "tonwtch",
+                            "github": "https://github.com/hokpeephokpeep/Bacode-beta"
+                        }
+                    })));
+                }
+                "render" => {
+                    let resp = match serde_json::from_slice::<BarcodeConfig>(&body) {
+                        Ok(cfg) => {
+                            let res = evaluate_render(&cfg);
+                            if res.ok && res.error.is_none() && settings_for_handler.lock().unwrap().remember_history {
+                                let mut hist = history_for_handler.lock().unwrap();
+                                hist.insert(cfg.symbology.clone(), cfg);
+                                save_history_to_disk(&hist);
+                            }
+                            build_json_response(&res)
+                        }
+                        Err(e) => build_json_response(&serde_json::json!({
+                            "ok": false,
+                            "error": format!("Invalid config payload: {}", e)
+                        })),
+                    };
+                    responder.respond(resp);
+                }
+                "fix" => {
+                    let resp = match serde_json::from_slice::<BarcodeConfig>(&body) {
+                        Ok(cfg) => {
+                            let fixed = encoders::auto_fix_for(&cfg);
+                            build_json_response(&serde_json::json!({ "fixedData": fixed }))
+                        }
+                        Err(_) => build_json_response(&serde_json::json!({ "fixedData": null })),
+                    };
+                    responder.respond(resp);
+                }
+                "save-preset" => {
+                    let resp = if let Ok(req_data) = serde_json::from_slice::<SavePresetReq>(&body) {
+                        let mut list = presets_for_handler.lock().unwrap();
+                        let id = format!(
+                            "preset-{}",
+                            std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| d.as_millis())
+                                .unwrap_or(1)
+                        );
+                        list.push(SavedPreset {
+                            id: id.clone(),
+                            title: req_data.title,
+                            config: req_data.config,
+                        });
+                        save_presets_to_disk(&list);
+                        build_json_response(&serde_json::json!({
+                            "ok": true,
+                            "savedId": id,
+                            "presets": *list
+                        }))
+                    } else {
+                        build_json_response(&serde_json::json!({ "ok": false }))
+                    };
+                    responder.respond(resp);
+                }
+                "delete-preset" => {
+                    let resp = if let Ok(req_data) = serde_json::from_slice::<DeletePresetReq>(&body) {
+                        let mut list = presets_for_handler.lock().unwrap();
+                        list.retain(|p| p.id != req_data.id);
+                        save_presets_to_disk(&list);
+                        build_json_response(&serde_json::json!({
+                            "ok": true,
+                            "presets": *list
+                        }))
+                    } else {
+                        build_json_response(&serde_json::json!({ "ok": false }))
+                    };
+                    responder.respond(resp);
+                }
+                "copy-png" => {
+                    let resp = match serde_json::from_slice::<BarcodeConfig>(&body) {
+                        Ok(mut cfg) => {
+                            cfg.resolution_dpi = cfg.resolution_dpi.max(900.0);
+                            match encoders::build_geometry(&cfg) {
+                                Ok(geom) => {
+                                    let (rgba, pw, ph) = render::rasterize_rgba(&geom, &cfg);
+                                match arboard::Clipboard::new() {
+                                    Ok(mut cb) => {
+                                        let img = arboard::ImageData {
+                                            width: pw as usize,
+                                            height: ph as usize,
+                                            bytes: Cow::Owned(rgba),
+                                        };
+                                        match cb.set_image(img) {
+                                            Ok(_) => build_json_response(&serde_json::json!({ "ok": true })),
+                                            Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e.to_string() })),
+                                        }
+                                    }
+                                    Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e.to_string() })),
+                                }
+                            }
+                            Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e })),
+                            }
+                        }
+                        Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e.to_string() })),
+                    };
+                    responder.respond(resp);
+                }
+                "copy-svg" => {
+                    let resp = match serde_json::from_slice::<BarcodeConfig>(&body) {
+                        Ok(cfg) => match encoders::build_geometry(&cfg) {
+                            Ok(geom) => {
+                                let svg = render::render_svg(&geom, &cfg);
+                                match arboard::Clipboard::new().and_then(|mut cb| cb.set_text(svg)) {
+                                    Ok(_) => build_json_response(&serde_json::json!({ "ok": true })),
+                                    Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e.to_string() })),
+                                }
+                            }
+                            Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e })),
+                        },
+                        Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e.to_string() })),
+                    };
+                    responder.respond(resp);
+                }
+                "batch-svgs" => {
+                    let resp = match serde_json::from_slice::<BatchSvgReq>(&body) {
+                        Ok(req_data) => {
+                            let mut svgs = Vec::new();
+                            for item in req_data.items.iter().take(200) {
+                                let mut c = req_data.config.clone();
+                                c.data = item.clone();
+                                if encoders::build_geometry(&c).is_err() {
+                                    if let Some(fixed) = encoders::auto_fix_for(&c) {
+                                        c.data = fixed;
+                                    }
+                                }
+                                if let Ok(g) = encoders::build_geometry(&c) {
+                                    svgs.push(render::render_svg(&g, &c));
+                                }
+                            }
+                            build_json_response(&serde_json::json!({ "ok": true, "svgs": svgs }))
+                        }
+                        Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e.to_string() })),
+                    };
+                    responder.respond(resp);
+                }
+                "export" => {
+                    std::thread::spawn(move || {
+                        let resp = match serde_json::from_slice::<ExportReq>(&body) {
+                            Ok(req_data) => {
+                                let ext = req_data.format.to_lowercase();
+                                let default_name = format!(
+                                    "{}_{}.{}",
+                                    req_data.config.symbology,
+                                    sanitize_filename(&req_data.config.data),
+                                    ext
+                                );
+                                let filter_label = match ext.as_str() {
+                                    "svg" => "SVG Vector",
+                                    "pdf" => "PDF Vector",
+                                    "eps" => "Encapsulated PostScript",
+                                    _ => "PNG Image",
+                                };
+                                let picked = rfd::FileDialog::new()
+                                    .set_file_name(&default_name)
+                                    .add_filter(filter_label, &[ext.as_str()])
+                                    .save_file();
+
+                                if let Some(path) = picked {
+                                    match write_export_bytes(&path, &ext, &req_data.config) {
+                                        Ok(_) => build_json_response(&serde_json::json!({
+                                            "ok": true,
+                                            "savedPath": path.display().to_string()
+                                        })),
+                                        Err(e) => build_json_response(&serde_json::json!({
+                                            "ok": false,
+                                            "error": e
+                                        })),
+                                    }
+                                } else {
+                                    build_json_response(&serde_json::json!({ "ok": false }))
+                                }
+                            }
+                            Err(e) => build_json_response(&serde_json::json!({
+                                "ok": false,
+                                "error": e.to_string()
+                            })),
+                        };
+                        responder.respond(resp);
+                    });
+                }
+                "batch-export" => {
+                    std::thread::spawn(move || {
+                        let resp = match serde_json::from_slice::<BatchExportReq>(&body) {
+                            Ok(req_data) => {
+                                let ext = req_data.format.to_lowercase();
+                                if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+                                    let mut count = 0usize;
+                                    for (idx, item) in req_data.items.iter().enumerate() {
+                                        let mut c = req_data.config.clone();
+                                        c.data = item.clone();
+                                        if encoders::build_geometry(&c).is_err() {
+                                            if let Some(fixed) = encoders::auto_fix_for(&c) {
+                                                c.data = fixed;
+                                            }
+                                        }
+                                        let fname = format!(
+                                            "{:04}_{}.{}",
+                                            idx + 1,
+                                            sanitize_filename(&c.data),
+                                            ext
+                                        );
+                                        let dest = folder.join(fname);
+                                        if write_export_bytes(&dest, &ext, &c).is_ok() {
+                                            count += 1;
+                                        }
+                                    }
+                                    build_json_response(&serde_json::json!({
+                                        "ok": true,
+                                        "exportedCount": count,
+                                        "folder": folder.display().to_string()
+                                    }))
+                                } else {
+                                    build_json_response(&serde_json::json!({ "ok": false }))
+                                }
+                            }
+                            Err(e) => build_json_response(&serde_json::json!({
+                                "ok": false,
+                                "error": e.to_string()
+                            })),
+                        };
+                        responder.respond(resp);
+                    });
+                }
+                "save-settings" => {
+                    let resp = match serde_json::from_slice::<AppSettings>(&body) {
+                        Ok(mut new_s) => {
+                            // Preserve native window geometry managed by the OS event loop
+                            let cur = settings_for_handler.lock().unwrap().clone();
+                            new_s.window_width = cur.window_width;
+                            new_s.window_height = cur.window_height;
+                            new_s.window_x = cur.window_x;
+                            new_s.window_y = cur.window_y;
+                            new_s.window_maximized = cur.window_maximized;
+                            save_settings_to_disk(&new_s);
+                            *settings_for_handler.lock().unwrap() = new_s.clone();
+                            build_json_response(&serde_json::json!({ "ok": true, "settings": new_s }))
+                        }
+                        Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e.to_string() })),
+                    };
+                    responder.respond(resp);
+                }
+                "reset-settings" => {
+                    let def = AppSettings::default();
+                    save_settings_to_disk(&def);
+                    *settings_for_handler.lock().unwrap() = def.clone();
+                    responder.respond(build_json_response(&serde_json::json!({ "ok": true, "settings": def })));
+                }
+                "pick-hotfolder" => {
+                    let settings_clone = Arc::clone(&settings_for_handler);
+                    std::thread::spawn(move || {
+                        let resp = if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+                            let mut s = settings_clone.lock().unwrap();
+                            s.hotfolder_path = folder.display().to_string();
+                            save_settings_to_disk(&s);
+                            build_json_response(&serde_json::json!({ "ok": true, "settings": *s }))
+                        } else {
+                            build_json_response(&serde_json::json!({ "ok": false }))
+                        };
+                        responder.respond(resp);
+                    });
+                }
+                "open-hotfolder" => {
+                    let path = settings_for_handler.lock().unwrap().hotfolder_path.clone();
+                    let _ = fs::create_dir_all(&path);
+                    let _ = std::process::Command::new("explorer.exe").arg(&path).spawn();
+                    responder.respond(build_json_response(&serde_json::json!({ "ok": true })));
+                }
+                "open-url" => {
+                    #[derive(Deserialize)]
+                    struct UrlReq { url: String }
+                    let ok = if let Ok(req) = serde_json::from_slice::<UrlReq>(&body) {
+                        if req.url.starts_with("https://") {
+                            std::process::Command::new("explorer.exe").arg(&req.url).spawn().is_ok()
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    responder.respond(build_json_response(&serde_json::json!({ "ok": ok })));
+                }
+                "start-drag" => {
+                    let resp = match serde_json::from_slice::<BarcodeConfig>(&body) {
+                        Ok(cfg) => {
+                            let s = settings_for_handler.lock().unwrap().clone();
+                            let hf = PathBuf::from(&s.hotfolder_path);
+                            let _ = fs::create_dir_all(&hf);
+
+                            if s.auto_clean_hotfolder {
+                                if let Ok(entries) = fs::read_dir(&hf) {
+                                    for entry in entries.flatten() {
+                                        let p = entry.path();
+                                        if p.is_file() {
+                                            let _ = fs::remove_file(p);
+                                        }
+                                    }
+                                }
+                            }
+
+                            let ext = match s.drag_format.to_lowercase().as_str() {
+                                "png" | "svg" | "pdf" | "eps" => s.drag_format.to_lowercase(),
+                                _ => "svg".to_string(),
+                            };
+                            let fname = format!("{}_{}.{}", cfg.symbology, sanitize_filename(&cfg.data), ext);
+                            let dest = hf.join(fname);
+                            match write_export_bytes(&dest, &ext, &cfg) {
+                                Ok(_) => {
+                                    if s.auto_copy_on_drag {
+                                        if let Ok(geom) = encoders::build_geometry(&cfg) {
+                                            let (rgba, pw, ph) = render::rasterize_rgba(&geom, &cfg);
+                                            if let Ok(mut cb) = arboard::Clipboard::new() {
+                                                let _ = cb.set_image(arboard::ImageData {
+                                                    width: pw as usize,
+                                                    height: ph as usize,
+                                                    bytes: Cow::Owned(rgba),
+                                                });
+                                            }
+                                        }
+                                    }
+                                    let _ = proxy.send_event(UserEvent::StartDrag(dest.clone()));
+                                    build_json_response(&serde_json::json!({
+                                        "ok": true,
+                                        "filePath": dest.display().to_string(),
+                                        "format": ext.to_uppercase()
+                                    }))
+                                }
+                            Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e })),
+                            }
+                        }
+                        Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e.to_string() })),
+                    };
+                    responder.respond(resp);
+                }
+                _ => {
+                    let resp = Response::builder()
+                        .status(StatusCode::NOT_FOUND)
+                        .body(Cow::Borrowed(&b"Not Found"[..]))
+                        .unwrap();
+                    responder.respond(resp);
+                }
+            }
+        })
+        .with_url("http://bacode.localhost/")
+        .build(&window)
+        .expect("Failed to initialize WebView2 runtime");
+
+    event_loop.run(move |event, _, control_flow| {
+        *control_flow = ControlFlow::Wait;
+        match event {
+            Event::WindowEvent {
+                event: WindowEvent::Resized(new_size),
+                ..
+            } => {
+                let sf = window.scale_factor();
+                let logical = new_size.to_logical::<f64>(sf);
+                let is_max = window.is_maximized();
+                let mut s = settings_for_loop.lock().unwrap();
+                s.window_maximized = is_max;
+                if !is_max && logical.width >= 780.0 && logical.height >= 560.0 {
+                    s.window_width = logical.width;
+                    s.window_height = logical.height;
+                }
+            }
+            Event::WindowEvent {
+                event: WindowEvent::Moved(pos),
+                ..
+            } => {
+                if !window.is_maximized() && pos.x > -30000 && pos.y > -30000 {
+                    let sf = window.scale_factor();
+                    let lpos = pos.to_logical::<i32>(sf);
+                    let mut s = settings_for_loop.lock().unwrap();
+                    s.window_x = Some(lpos.x);
+                    s.window_y = Some(lpos.y);
+                }
+            }
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                let s = settings_for_loop.lock().unwrap().clone();
+                save_settings_to_disk(&s);
+                *control_flow = ControlFlow::Exit;
+            }
+            Event::UserEvent(UserEvent::StartDrag(file_path)) => {
+                drag::start_file_drag(&file_path);
+            }
+            _ => {}
+        }
+    });
+}

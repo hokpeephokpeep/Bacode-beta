@@ -1,0 +1,20 @@
+# Rust build outputs
+/target/
+**/*.rs.bk
+*.pdb
+
+# Release & runtime binaries / WebView2 cache
+/dist/
+*.exe
+*.dll
+*.o
+*.res
+*.WebView2/
+
+# Local build helper tools
+/.build-tools/
+
+# Logs & OS files
+*.log
+Thumbs.db
+.DS_Store

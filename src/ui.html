@@ -1,0 +1,2858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bacode Studio</title>
+<style>
+  :root {
+    --bg-app: #F8FAFC;
+    --bg-panel: #FFFFFF;
+    --bg-subtle: #F1F5F9;
+    --bg-canvas: #F1F5F9;
+    --canvas-dot: #CBD5E1;
+    --border: #E2E8F0;
+    --border-strong: #CBD5E1;
+    --text-primary: #0F172A;
+    --text-secondary: #475569;
+    --text-muted: #94A3B8;
+    --accent: #0284C7;
+    --accent-hover: #0369A1;
+    --accent-soft: rgba(2, 132, 199, 0.10);
+    --accent-ring: rgba(2, 132, 199, 0.24);
+    --ok: #16A34A;
+    --ok-soft: rgba(22, 163, 74, 0.10);
+    --warn: #D97706;
+    --warn-soft: rgba(217, 119, 6, 0.12);
+    --err: #DC2626;
+    --err-soft: rgba(220, 38, 38, 0.10);
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-card: 0 4px 12px -2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+    --shadow-stage: 0 12px 32px -8px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --font-sans: 'Segoe UI Variable Text', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+  }
+
+  [data-theme="dark"] {
+    --bg-app: #0B0F17;
+    --bg-panel: #111827;
+    --bg-subtle: #1E293B;
+    --bg-canvas: #0D131F;
+    --canvas-dot: #1E293B;
+    --border: #1F2937;
+    --border-strong: #334155;
+    --text-primary: #F8FAFC;
+    --text-secondary: #94A3B8;
+    --text-muted: #64748B;
+    --accent: #38BDF8;
+    --accent-hover: #0EA5E9;
+    --accent-soft: rgba(56, 189, 248, 0.13);
+    --accent-ring: rgba(56, 189, 248, 0.26);
+    --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.32);
+    --shadow-stage: 0 18px 42px rgba(0, 0, 0, 0.48);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+
+  input, textarea, select {
+    user-select: text;
+    font-family: inherit;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-app);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #app-shell {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  /* Top Header */
+  .topbar {
+    min-height: 50px;
+    height: auto;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 6px 14px;
+    gap: 8px 12px;
+    z-index: 20;
+  }
+
+  .topbar-left, .topbar-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 6px 8px;
+  }
+
+  .btn-back-gallery {
+    background: var(--accent-soft);
+    border-color: rgba(2, 132, 199, 0.25);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .btn-back-gallery:hover:not(:disabled) {
+    background: var(--accent);
+    color: #FFFFFF;
+    border-color: var(--accent);
+  }
+
+  [data-theme="dark"] .btn-back-gallery:hover:not(:disabled) {
+    color: #082F49;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 650;
+    font-size: 14px;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+  }
+
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  [data-theme="dark"] .brand-mark {
+    color: #082F49;
+  }
+
+  .brand-credit {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 140ms ease, color 140ms ease;
+  }
+
+  .brand-credit:hover {
+    border-color: var(--accent);
+    color: var(--text-primary);
+  }
+
+  .about-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+  }
+
+  .about-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .about-title {
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--text-primary);
+  }
+
+  .about-sub {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+  }
+
+  @media (max-width: 840px) {
+    .brand-credit { display: none; }
+  }
+
+  .divider-v {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+    margin: 0 4px;
+  }
+
+  /* Buttons */
+  .btn {
+    height: 34px;
+    padding: 0 11px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 12.5px;
+    font-weight: 550;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 80ms ease;
+    white-space: nowrap;
+  }
+
+  .btn svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.85;
+    flex-shrink: 0;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--bg-subtle);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(0.5px);
+  }
+
+  .btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--accent-ring);
+  }
+
+  .btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .btn-outline {
+    background: var(--bg-panel);
+    border-color: var(--border);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .btn-outline:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background: var(--bg-subtle);
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #FFFFFF;
+    border-color: transparent;
+  }
+
+  [data-theme="dark"] .btn-primary {
+    color: #082F49;
+    font-weight: 650;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    color: #FFFFFF;
+  }
+
+  .btn-icon {
+    width: 34px;
+    padding: 0;
+  }
+
+  .hidden {
+    display: none !important;
+  }
+
+  /* ===================== GALLERY VIEW ===================== */
+  #gallery-view {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .gallery-controls {
+    padding: 16px 24px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--bg-app);
+  }
+
+  .search-wrap {
+    position: relative;
+    width: 320px;
+    max-width: 100%;
+  }
+
+  .search-wrap svg {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 15px;
+    height: 15px;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+
+  .search-input {
+    width: 100%;
+    height: 36px;
+    padding: 0 62px 0 34px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--text-primary);
+    font-size: 13px;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
+
+  .search-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
+  }
+
+  .kbd-hint {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-muted);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+    pointer-events: none;
+  }
+
+  .cat-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .cat-pill {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 550;
+    cursor: pointer;
+    transition: all 140ms ease;
+  }
+
+  .cat-pill:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .cat-pill.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+  }
+
+  [data-theme="dark"] .cat-pill.active {
+    color: #082F49;
+    font-weight: 650;
+  }
+
+  .gallery-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 24px 36px;
+  }
+
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+    gap: 16px;
+    max-width: 1440px;
+    margin: 0 auto;
+  }
+
+  .sym-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms ease, border-color 150ms ease;
+    position: relative;
+  }
+
+  .sym-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent);
+    box-shadow: var(--shadow-card);
+  }
+
+  .sym-card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-ring), var(--shadow-card);
+  }
+
+  .sym-thumb {
+    height: 112px;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 12px;
+    overflow: hidden;
+  }
+
+  .sym-thumb svg {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+  }
+
+  .sym-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .sym-title {
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sym-badge {
+    font-size: 10.5px;
+    font-weight: 550;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .preset-del {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: none;
+    background: rgba(15, 23, 42, 0.06);
+    color: #475569;
+    cursor: pointer;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sym-card:hover .preset-del {
+    display: inline-flex;
+  }
+
+  .preset-del:hover {
+    background: var(--err);
+    color: #fff;
+  }
+
+  /* ===================== EDITOR VIEW ===================== */
+  #editor-view {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  .canvas-pane {
+    flex: 1;
+    min-width: 0;
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--bg-canvas);
+    background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+    background-size: 18px 18px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .canvas-subbar {
+    height: 44px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    gap: 6px;
+  }
+
+  .canvas-subbar .topbar-left {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .canvas-subbar .topbar-right {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  .canvas-subbar .btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .sym-switcher {
+    height: 32px;
+    flex: 1 1 120px;
+    min-width: 110px;
+    max-width: 185px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+
+  @container (max-width: 660px) {
+    .canvas-subbar .btn[data-action="copy-png"] span,
+    .canvas-subbar .btn[data-action="copy-svg"] span,
+    .canvas-subbar .btn[data-action="print-single"] span,
+    .canvas-subbar .btn[data-action="open-batch"] span {
+      display: none;
+    }
+
+    .canvas-subbar .btn[data-action="copy-png"],
+    .canvas-subbar .btn[data-action="copy-svg"],
+    .canvas-subbar .btn[data-action="print-single"],
+    .canvas-subbar .btn[data-action="open-batch"] {
+      padding: 0 8px;
+      gap: 0;
+    }
+  }
+
+  .canvas-viewport {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+    padding: 32px;
+    position: relative;
+  }
+
+  .barcode-stage {
+    background: transparent;
+    border-radius: 4px;
+    box-shadow: var(--shadow-stage);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 90ms ease-out;
+    transform-origin: center center;
+    cursor: grab;
+  }
+
+  .barcode-stage.checker {
+    background-image:
+      linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+      linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+      linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+    background-size: 14px 14px;
+    background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+  }
+
+  .barcode-stage:active {
+    cursor: grabbing;
+  }
+
+  .barcode-stage svg {
+    display: block;
+  }
+
+  .stage-caption {
+    margin-top: 16px;
+    font-size: 12px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .canvas-footer {
+    min-height: 38px;
+    height: auto;
+    padding: 6px 14px;
+    background: var(--bg-panel);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .telemetry {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+
+  .status-pill {
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .status-ok {
+    background: var(--ok-soft);
+    color: var(--ok);
+  }
+
+  .status-warn {
+    background: var(--warn-soft);
+    color: var(--warn);
+  }
+
+  .status-err {
+    background: var(--err-soft);
+    color: var(--err);
+  }
+
+  .zoom-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .zoom-btn {
+    height: 26px;
+    min-width: 26px;
+    padding: 0 7px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .zoom-btn:hover {
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+  }
+
+  /* Inspector Right Sidebar */
+  .inspector {
+    width: clamp(280px, 29vw, 350px);
+    min-width: 280px;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .inspector-tabs {
+    height: 44px;
+    min-height: 44px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-subtle);
+    padding: 4px;
+    gap: 4px;
+  }
+
+  .insp-tab {
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 130ms ease;
+  }
+
+  .insp-tab svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.9;
+  }
+
+  .insp-tab:hover {
+    color: var(--text-primary);
+  }
+
+  .insp-tab.active {
+    background: var(--bg-panel);
+    color: var(--accent);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .inspector-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .section + .section {
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+
+  .section-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .field-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 30px;
+  }
+
+  .field-label {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    min-width: 0;
+  }
+
+  .hint-box {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+    line-height: 1.4;
+  }
+
+  .alert-box {
+    font-size: 12px;
+    color: var(--err);
+    background: var(--err-soft);
+    border: 1px solid rgba(220, 38, 38, 0.25);
+    border-radius: 7px;
+    padding: 9px 10px;
+    line-height: 1.4;
+  }
+
+  .input, .select, .textarea {
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-app);
+    color: var(--text-primary);
+    font-size: 13px;
+    transition: border-color 130ms ease, box-shadow 130ms ease;
+  }
+
+  .input-mono {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+  }
+
+  .textarea {
+    height: 68px;
+    padding: 8px 10px;
+    resize: vertical;
+  }
+
+  .input:focus, .select:focus, .textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 3px var(--accent-ring);
+  }
+
+  .input:disabled, .select:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .input-sm {
+    width: 108px;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  .unit-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .unit {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    min-width: 24px;
+  }
+
+  /* Modern iOS/Linear Toggle Switch */
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 38px;
+    height: 22px;
+    flex-shrink: 0;
+  }
+
+  .switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+
+  .slider {
+    position: absolute;
+    cursor: pointer;
+    inset: 0;
+    background-color: var(--border-strong);
+    transition: 160ms ease;
+    border-radius: 999px;
+  }
+
+  .slider::before {
+    position: absolute;
+    content: "";
+    height: 16px;
+    width: 16px;
+    left: 3px;
+    bottom: 3px;
+    background-color: #FFFFFF;
+    transition: 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-radius: 50%;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+  }
+
+  .switch input:checked + .slider {
+    background-color: var(--accent);
+  }
+
+  .switch input:checked + .slider::before {
+    transform: translateX(16px);
+  }
+
+  .switch input:focus-visible + .slider {
+    box-shadow: 0 0 0 3px var(--accent-ring);
+  }
+
+  /* Color Swatch Input */
+  .color-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .color-picker {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: none;
+    cursor: pointer;
+    overflow: hidden;
+  }
+
+  .color-picker::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+
+  .color-picker::-webkit-color-swatch {
+    border: none;
+    border-radius: 5px;
+  }
+
+  /* Export Dropdown Menu */
+  .dropdown {
+    position: relative;
+  }
+
+  .dropdown-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 220px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    box-shadow: var(--shadow-card);
+    padding: 5px;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .menu-item {
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    padding: 8px 10px;
+    border-radius: 6px;
+    text-align: left;
+    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+
+  .menu-item:hover {
+    background: var(--bg-subtle);
+  }
+
+  .menu-item span.sub {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  /* Modal (Batch Generator) */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.48);
+    backdrop-filter: blur(2px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+
+  .modal {
+    width: 540px;
+    max-width: 94vw;
+    max-height: 90vh;
+    overflow-y: auto;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-stage);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .modal-title {
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+  }
+
+  /* Responsive Breakpoint for Narrow Windows */
+  @media (max-width: 820px) {
+    #editor-view {
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .canvas-pane {
+      flex: none;
+      min-height: 330px;
+    }
+    .canvas-viewport {
+      padding: 18px;
+    }
+    .inspector {
+      width: 100%;
+      min-width: 0;
+      border-left: none;
+      border-top: 1px solid var(--border);
+      overflow: visible;
+    }
+    .inspector-body {
+      overflow: visible;
+    }
+  }
+
+  /* Custom Instant Thai Tooltip */
+  #ui-tooltip {
+    position: fixed;
+    z-index: 9999;
+    max-width: 270px;
+    padding: 7px 11px;
+    border-radius: 7px;
+    background: #0F172A;
+    color: #F8FAFC;
+    border: 1px solid #334155;
+    font-size: 12px;
+    line-height: 1.4;
+    font-weight: 450;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(3px);
+    transition: opacity 110ms ease, transform 110ms ease;
+    white-space: normal;
+  }
+
+  #ui-tooltip.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* Toast Notification */
+  #toast-root {
+    position: fixed;
+    bottom: 18px;
+    right: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 200;
+    pointer-events: none;
+  }
+
+  .toast {
+    background: #0F172A;
+    color: #F8FAFC;
+    border: 1px solid #334155;
+    padding: 9px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+    animation: toastIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Print Stylesheet */
+  #print-sheet {
+    display: none;
+  }
+
+  @media print {
+    #app-shell, #batch-modal, #toast-root {
+      display: none !important;
+    }
+    html, body {
+      background: #FFFFFF !important;
+      overflow: visible !important;
+      height: auto !important;
+    }
+    #print-sheet {
+      display: flex !important;
+      flex-wrap: wrap;
+      gap: 6mm;
+      padding: 6mm;
+      align-items: flex-start;
+      justify-content: flex-start;
+    }
+    .print-cell {
+      break-inside: avoid;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="app-shell">
+  <!-- TOP HEADER BAR -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="17" height="17">
+            <path d="M3 5v14M7 5v14M11 5v14M16 5v14M20 5v14" stroke-width="2.1" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span>Bacode Studio</span>
+      </div>
+      <span class="brand-credit" data-role="brand-credit" data-i18n-tip="tip_brand_credit" data-tip="พัฒนาโดย tonwtch · คลิกเพื่อดูเครดิตและข้อมูลเวอร์ชัน">tonwtch</span>
+      <div class="divider-v"></div>
+      <button class="btn hidden" data-action="back-gallery" data-i18n-tip="tip_back_gallery" data-tip="กลับไปหน้ารวมบาร์โค้ดทั้งหมด (ปุ่ม Esc)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M19 12H5M12 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Gallery</span>
+      </button>
+    </div>
+
+    <div class="topbar-right">
+      <button class="btn btn-outline" data-action="new-preset" data-i18n-tip="tip_save_preset" data-tip="บันทึกบาร์โค้ดและการตั้งค่าปัจจุบันเก็บเป็นเทมเพลต (Preset) ไว้ใช้ซ้ำ">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
+        <span>Save Preset</span>
+      </button>
+      <button class="btn btn-icon btn-outline" data-action="toggle-theme" data-i18n-tip="tip_toggle_theme" data-tip="สลับโหมดสีสว่าง / โหมดมืด (Light / Dark Theme)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+      <button class="btn btn-icon btn-outline" data-action="open-settings" data-i18n-tip="tip_open_settings" data-tip="ตั้งค่าโปรแกรมโดยละเอียด (รูปแบบไฟล์ Drag & Drop และ Hotfolder)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================== GALLERY VIEW ===================== -->
+  <main id="gallery-view">
+    <div class="gallery-controls">
+      <div class="cat-pills" data-role="category-pills"></div>
+      <div class="search-wrap" data-i18n-tip="tip_gallery_search" data-tip="ค้นหาชนิดบาร์โค้ดจากชื่อหรือรหัส เช่น Code-128, EAN, QR (กด Ctrl+F)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" class="search-input" data-role="gallery-search" data-i18n-placeholder="ph_gallery_search" placeholder="Code-128, EAN-13, QR..." />
+        <span class="kbd-hint">Ctrl+F</span>
+      </div>
+    </div>
+    <div class="gallery-scroll">
+      <div class="cards-grid" data-role="cards-grid"></div>
+    </div>
+  </main>
+
+  <!-- ===================== STUDIO EDITOR VIEW ===================== -->
+  <section id="editor-view" class="hidden">
+    <!-- Center Canvas -->
+    <div class="canvas-pane">
+      <div class="canvas-subbar">
+        <div class="topbar-left">
+          <select class="sym-switcher" data-role="sym-switcher" data-i18n-tip="tip_sym_switcher" data-tip="เปลี่ยนมาตรฐานบาร์โค้ดทันที (ระบบจะจำโค้ดล่าสุดที่สร้างสำเร็จไว้ให้)"></select>
+
+          <div class="dropdown">
+            <button class="btn btn-primary" data-action="toggle-export-menu" data-i18n-tip="tip_export" data-tip="บันทึกไฟล์บาร์โค้ดเป็น PNG, SVG, PDF หรือ EPS (Ctrl+S)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              <span>Export</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" style="width:13px;height:13px"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="dropdown-menu hidden" data-role="export-menu">
+              <button class="menu-item" data-export="png" data-i18n-tip="tip_export_png" data-tip="ส่งออกรูปภาพ PNG ความละเอียดสูงตามค่า DPI ที่ตั้งไว้"><span>PNG High-Res Image</span><span class="sub" data-role="menu-dpi">300 DPI</span></button>
+              <button class="menu-item" data-export="svg" data-i18n-tip="tip_export_svg" data-tip="ส่งออกไฟล์เวกเตอร์ SVG คมชัดทุกขนาด หน่วยมิลลิเมตรแม่นยำ"><span>SVG Crisp Vector</span><span class="sub">mm exact</span></button>
+              <button class="menu-item" data-export="pdf" data-i18n-tip="tip_export_pdf" data-tip="ส่งออกเอกสาร PDF 1.4 เวกเตอร์สำหรับโรงพิมพ์และงานกราฟิก"><span>PDF Prepress Vector</span><span class="sub">PDF 1.4</span></button>
+              <button class="menu-item" data-export="eps" data-i18n-tip="tip_export_eps" data-tip="ส่งออกไฟล์ PostScript EPS สำหรับ Illustrator / CorelDRAW"><span>EPS PostScript Vector</span><span class="sub">EPSF-3.0</span></button>
+            </div>
+          </div>
+
+          <button class="btn btn-outline" data-action="copy-png" data-i18n-tip="tip_copy_png" data-tip="คัดลอกภาพบาร์โค้ด PNG ความละเอียดสูงลง Clipboard (กด Ctrl+C)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            <span>Copy PNG</span>
+          </button>
+
+          <button class="btn btn-outline" data-action="copy-svg" data-i18n-tip="tip_copy_svg" data-tip="คัดลอกโค้ดเวกเตอร์ SVG ลง Clipboard เพื่อนำไปวางในโปรแกรมออกแบบ">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            <span>Copy SVG</span>
+          </button>
+
+          <button class="btn btn-outline" data-action="print-single" data-i18n-tip="tip_print" data-tip="สั่งพิมพ์บาร์โค้ดออกเครื่องพิมพ์หรือบันทึกเป็น PDF (กด Ctrl+P)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>
+            <span>Print</span>
+          </button>
+        </div>
+
+        <div class="topbar-right">
+          <button class="btn btn-outline" data-action="open-batch" data-i18n-tip="tip_batch" data-tip="สร้างบาร์โค้ดทีละหลายรายการแบบรันเลขหรือวางจาก Excel/CSV">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="7" width="14" height="12" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v10"/><path d="M7 11v4M10 11v4M13 11v4"/></svg>
+            <span>Batch</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="canvas-viewport" data-role="canvas-viewport">
+        <div class="barcode-stage" data-role="barcode-stage" draggable="false" data-i18n-tip="tip_stage" data-tip="ลากบาร์โค้ดไปวางในโปรแกรมอื่นเพื่อดึงไฟล์จาก Hotfolder หรือกด Ctrl+C"></div>
+        <div class="stage-caption">
+          <span data-i18n="stage_caption">Drag barcode to drop file from Hotfolder · Ctrl+C copies PNG · Wheel zooms</span>
+        </div>
+      </div>
+
+      <footer class="canvas-footer">
+        <div class="telemetry">
+          <span class="status-pill status-ok" data-role="status-pill" data-i18n-tip="tip_status_pill" data-tip="สถานะความถูกต้องของรหัสบาร์โค้ด">Valid</span>
+          <span data-role="dimensions-label" data-i18n-tip="tip_dims_label" data-tip="ขนาดจริงของบาร์โค้ดเมื่อพิมพ์ (กว้าง × สูง หน่วยมิลลิเมตร)">38.10 × 15.77 mm</span>
+          <span>·</span>
+          <span data-role="pixels-label" data-i18n-tip="tip_px_label" data-tip="ขนาดพิกเซลของไฟล์ PNG ตามความละเอียด DPI ที่เลือก">450 × 186 px</span>
+        </div>
+        <div class="zoom-bar">
+          <button class="zoom-btn" data-zoom="out" data-i18n-tip="tip_zoom_out" data-tip="ย่อขนาดมุมมอง (-)">-</button>
+          <button class="zoom-btn" data-zoom="fit" data-role="zoom-label" data-i18n-tip="tip_zoom_fit" data-tip="ปรับขนาดให้พอดีหน้าจออัตโนมัติ">350%</button>
+          <button class="zoom-btn" data-zoom="in" data-i18n-tip="tip_zoom_in" data-tip="ขยายขนาดมุมมอง (+)">+</button>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Right 4-Tab Precision Inspector -->
+    <aside class="inspector">
+      <nav class="inspector-tabs">
+        <button class="insp-tab active" data-tab="content" data-i18n-tip="tip_tab_content" data-tip="ข้อมูลและรหัสภายในบาร์โค้ด + หมายเหตุ">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 6v12M8 6v12M12 6v12M17 6v12M20 6v12"/></svg>
+        </button>
+        <button class="insp-tab" data-tab="style" data-i18n-tip="tip_tab_style" data-tip="ตั้งค่าฟอนต์ ขนาดแท่ง ความละเอียด DPI และสี">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>
+        </button>
+        <button class="insp-tab" data-tab="labels" data-i18n-tip="tip_tab_labels" data-tip="เพิ่มข้อความหัวข้อด้านบนและด้านล่างบาร์โค้ด">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/></svg>
+        </button>
+        <button class="insp-tab" data-tab="margins" data-i18n-tip="tip_tab_margins" data-tip="ตั้งค่าระยะขอบว่าง (Quiet Zones) และเครื่องหมายตัดขอบ (Crop Marks)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+        </button>
+      </nav>
+
+      <!-- TAB 1: CONTENT -->
+      <div class="inspector-body" data-panel="content">
+        <div class="section">
+          <div class="section-title">Content</div>
+
+          <!-- Standard Data Field -->
+          <div class="field" data-group="raw-data">
+            <label class="field-label">Data</label>
+            <input type="text" class="input input-mono" data-bind="data" spellcheck="false" />
+          </div>
+
+          <!-- Supplemental Add-on (EAN/UPC/ISBN) -->
+          <div class="field hidden" data-group="addon">
+            <label class="field-label" data-i18n="lbl_addon">Supplemental Add-on (2 or 5 digits)</label>
+            <input type="text" class="input input-mono" data-bind="addon" data-i18n-placeholder="ph_addon" placeholder="51000 or 12" maxlength="5" />
+          </div>
+
+          <!-- Wi-Fi QR Structured Form -->
+          <div class="section hidden" data-group="wifi" style="padding-top:4px;border:none">
+            <div class="field">
+              <label class="field-label">Network Name (SSID)</label>
+              <input type="text" class="input" data-wifi="ssid" />
+            </div>
+            <div class="field">
+              <label class="field-label">Password</label>
+              <input type="text" class="input input-mono" data-wifi="password" />
+            </div>
+            <div class="field-row">
+              <span class="field-label">Security</span>
+              <select class="select" style="width:150px" data-wifi="encryption">
+                <option value="WPA">WPA / WPA2 / WPA3</option>
+                <option value="WEP">WEP</option>
+                <option value="nopass">None (Open)</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Hidden network</span>
+              <label class="switch"><input type="checkbox" data-wifi="hidden" /><span class="slider"></span></label>
+            </div>
+          </div>
+
+          <!-- vCard Structured Form -->
+          <div class="section hidden" data-group="vcard" style="padding-top:4px;border:none">
+            <div class="field"><label class="field-label">Full Name</label><input type="text" class="input" data-vcard="fullName" /></div>
+            <div class="field"><label class="field-label">Organization</label><input type="text" class="input" data-vcard="org" /></div>
+            <div class="field"><label class="field-label">Title / Role</label><input type="text" class="input" data-vcard="title" /></div>
+            <div class="field"><label class="field-label">Phone</label><input type="text" class="input input-mono" data-vcard="phone" /></div>
+            <div class="field"><label class="field-label">Email</label><input type="text" class="input" data-vcard="email" /></div>
+            <div class="field"><label class="field-label">Website</label><input type="text" class="input" data-vcard="website" /></div>
+            <div class="field"><label class="field-label">Address</label><input type="text" class="input" data-vcard="address" /></div>
+          </div>
+
+          <!-- EPC SEPA Structured Form -->
+          <div class="section hidden" data-group="epc" style="padding-top:4px;border:none">
+            <div class="field"><label class="field-label">Beneficiary Name</label><input type="text" class="input" data-epc="beneficiary" /></div>
+            <div class="field"><label class="field-label">IBAN</label><input type="text" class="input input-mono" data-epc="iban" /></div>
+            <div class="grid-2">
+              <div class="field"><label class="field-label">BIC / SWIFT</label><input type="text" class="input input-mono" data-epc="bic" /></div>
+              <div class="field"><label class="field-label">Amount (EUR)</label><input type="text" class="input input-mono" data-epc="amountEur" /></div>
+            </div>
+            <div class="field"><label class="field-label">Payment Reference</label><input type="text" class="input input-mono" data-epc="reference" /></div>
+          </div>
+
+          <div class="alert-box hidden" data-role="error-box"></div>
+          <div class="hint-box" data-role="sym-hint"></div>
+
+          <div class="grid-2" style="gap:8px">
+            <button class="btn btn-outline" data-action="fix-errors" data-i18n-tip="tip_fix_errors" data-tip="แก้ไขรูปแบบข้อมูลและคำนวณเลขตรวจสอบ (Check Digit) ให้อัตโนมัติ">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m15 4 5 5L8 21H3v-5L15 4z"/></svg>
+              <span>Fix errors</span>
+            </button>
+            <button class="btn btn-outline" data-action="reset-default" data-i18n-tip="tip_reset_default" data-tip="ล้างค่าที่จำไว้และคืนค่ารหัสตัวอย่างเริ่มต้นของบาร์โค้ดนี้">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Reset Default</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">Notes</div>
+          <div class="field">
+            <label class="field-label">Customer</label>
+            <input type="text" class="input" data-bind="customer" data-i18n-placeholder="ph_customer" placeholder="Customer / Project" />
+          </div>
+          <div class="field">
+            <label class="field-label">Comments</label>
+            <textarea class="textarea" data-bind="comments" data-i18n-placeholder="ph_comments" placeholder="Prepress / label notes"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: STYLE & OUTPUT -->
+      <div class="inspector-body hidden" data-panel="style">
+        <div class="section">
+          <div class="section-title">Human readable text</div>
+          <div class="field-row" data-i18n-tip="tip_show_text" data-tip="เปิด/ปิด การแสดงตัวเลขหรือตัวอักษรกำกับใต้บาร์โค้ด">
+            <span class="field-label">Show text</span>
+            <label class="switch"><input type="checkbox" data-bind="showText" /><span class="slider"></span></label>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_font" data-tip="เลือกรูปแบบตัวอักษรสำหรับข้อความกำกับ (รองรับทั้งฟอนต์มาตรฐานบาร์โค้ดและฟอนต์สาย Coding)">
+            <span class="field-label">Font</span>
+            <select class="select" style="width:170px" data-bind="fontFamily">
+              <optgroup label="Barcode Standards">
+                <option value="OCR-B">Barcode_OCRB (OCR-B)</option>
+                <option value="OCR-A">OCR-A (Industrial)</option>
+                <option value="Arial">Arial (GS1 / Shipping)</option>
+                <option value="Helvetica">Helvetica</option>
+              </optgroup>
+              <optgroup label="Coding / Monospace">
+                <option value="Cascadia Mono">Cascadia Mono</option>
+                <option value="Cascadia Code">Cascadia Code</option>
+                <option value="Consolas">Consolas</option>
+                <option value="JetBrains Mono">JetBrains Mono</option>
+                <option value="Fira Code">Fira Code</option>
+                <option value="Source Code Pro">Source Code Pro</option>
+                <option value="Roboto Mono">Roboto Mono</option>
+                <option value="Ubuntu Mono">Ubuntu Mono</option>
+                <option value="Space Mono">Space Mono</option>
+                <option value="DejaVu Sans Mono">DejaVu Sans Mono</option>
+                <option value="IBM Plex Mono">IBM Plex Mono</option>
+                <option value="Courier New">Courier New</option>
+              </optgroup>
+              <optgroup label="Clean Label / QR UI">
+                <option value="Inter">Inter Sans</option>
+                <option value="Roboto">Roboto</option>
+                <option value="Segoe UI">Segoe UI</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_auto_font_size" data-tip="ปรับขนาดตัวอักษรอัตโนมัติให้สมดุลกับขนาดแท่งบาร์โค้ด">
+            <span class="field-label" data-i18n="lbl_auto_font_size">Automatic font size</span>
+            <label class="switch"><input type="checkbox" data-bind="autoFontSize" /><span class="slider"></span></label>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_font_size" data-tip="กำหนดขนาดตัวอักษรเอง (หน่วย Point) เมื่อปิดโหมดอัตโนมัติ">
+            <span class="field-label">Font size</span>
+            <div class="unit-wrap">
+              <input type="number" step="0.5" min="4" max="48" class="input input-sm" data-bind="fontSizePt" />
+              <span class="unit">pt</span>
+            </div>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_text_under" data-tip="เลือกว่าจะแสดงข้อความไว้ด้านล่างหรือด้านบนแท่งบาร์โค้ด">
+            <span class="field-label" data-i18n="lbl_text_under">Display text under barcode</span>
+            <label class="switch"><input type="checkbox" data-bind="textUnderBarcode" /><span class="slider"></span></label>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_text_dist" data-tip="ระยะห่างระหว่างแท่งบาร์โค้ดกับตัวอักษร (หน่วยมิลลิเมตร)">
+            <span class="field-label" data-i18n="lbl_text_dist">Distance from barcode</span>
+            <div class="unit-wrap">
+              <input type="number" step="0.2" min="0" max="15" class="input input-sm" data-bind="textDistanceMm" />
+              <span class="unit">mm</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">Encoding</div>
+          <div class="field-row" data-group="code-set" data-i18n-tip="tip_code_set" data-tip="เลือกชุดรหัส Code-128 (Auto จะสลับชุด A/B/C ให้อัตโนมัติเพื่อให้บาร์โค้ดสั้นที่สุด)">
+            <span class="field-label">Code set</span>
+            <select class="select" style="width:140px" data-bind="codeSet">
+              <option value="Auto">Auto</option>
+              <option value="A">Code Set A</option>
+              <option value="B">Code Set B</option>
+              <option value="C">Code Set C</option>
+            </select>
+          </div>
+          <div class="field-row" data-group="ec-level" data-i18n-tip="tip_ec_level" data-tip="ระดับการกู้คืนข้อมูลเมื่อโค้ดเสียหายหรือเปื้อน (L=ต่ำ, M=มาตรฐาน, Q=สูง, H=สูงสุด)">
+            <span class="field-label">Error correction</span>
+            <select class="select" style="width:140px" data-bind="ecLevel">
+              <option value="L">Level L (Low)</option>
+              <option value="M">Level M (Standard)</option>
+              <option value="Q">Level Q (Quartile)</option>
+              <option value="H">Level H (High)</option>
+            </select>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_checksum" data-tip="เพิ่มเลขตรวจสอบความถูกต้อง (Checksum) ท้ายรหัสสำหรับมาตรฐานที่รองรับ">
+            <span class="field-label" data-i18n="lbl_checksum">Include optional checksum</span>
+            <label class="switch"><input type="checkbox" data-bind="includeChecksum" /><span class="slider"></span></label>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">Size and proportions</div>
+          <div class="field-row" data-i18n-tip="tip_auto_bar_height" data-tip="ใช้ความสูงแท่งบาร์โค้ดมาตรฐานสากลของชนิดนั้นๆ อัตโนมัติ">
+            <span class="field-label" data-i18n="lbl_auto_bar_height">Automatic bar height</span>
+            <label class="switch"><input type="checkbox" data-bind="autoBarHeight" /><span class="slider"></span></label>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_bar_height" data-tip="กำหนดความสูงของแท่งบาร์โค้ดเอง (หน่วยมิลลิเมตร)">
+            <span class="field-label">Bar height</span>
+            <div class="unit-wrap">
+              <input type="number" step="0.5" min="2" max="120" class="input input-sm" data-bind="barHeightMm" />
+              <span class="unit">mm</span>
+            </div>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_scale" data-tip="ย่อหรือขยายขนาดบาร์โค้ดทั้งชิ้นเป็นเปอร์เซ็นต์ (100% = ขนาดมาตรฐาน)">
+            <span class="field-label">Scale</span>
+            <div class="unit-wrap">
+              <input type="number" step="5" min="20" max="500" class="input input-sm" data-bind="scalePercent" />
+              <span class="unit">%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">Other</div>
+          <div class="field-row" data-i18n-tip="tip_light_margin" data-tip="แสดงเครื่องหมายลูกศร < > บอกแนวขอบขาว (Quiet Zone) ตามมาตรฐาน">
+            <span class="field-label" data-i18n="lbl_light_margin">Light margin indicator</span>
+            <label class="switch"><input type="checkbox" data-bind="lightMarginIndicator" /><span class="slider"></span></label>
+          </div>
+          <div class="field-row" data-group="bearer-bars" data-i18n-tip="tip_bearer_bars" data-tip="แสดงเส้นขอบหนาด้านบน-ล่างของ ITF-14 เพื่อช่วยเครื่องสแกนอ่านแม่นยำขึ้น">
+            <span class="field-label" data-i18n="lbl_bearer_bars">Protective bearer bars</span>
+            <label class="switch"><input type="checkbox" data-bind="bearerBars" /><span class="slider"></span></label>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">Output</div>
+          <div class="field-row" data-i18n-tip="tip_bwr" data-tip="ชดเชยความหนาของแท่งบาร์โค้ด (Bar Width Reduction) เช่น -0.02 mm สำหรับงานพิมพ์หมึกซึม">
+            <span class="field-label" data-i18n="lbl_bwr">Bar width adjustment</span>
+            <div class="unit-wrap">
+              <input type="number" step="0.005" min="-0.20" max="0.20" class="input input-sm" data-bind="barWidthAdjustmentMm" />
+              <span class="unit">mm</span>
+            </div>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_resolution" data-tip="ความละเอียดไฟล์ PNG ที่ส่งออก (แนะนำ 300 dpi สำหรับงานพิมพ์, 600+ dpi สำหรับสติกเกอร์เล็ก)">
+            <span class="field-label">Resolution</span>
+            <div class="unit-wrap">
+              <input type="number" step="50" min="72" max="2400" class="input input-sm" data-bind="resolutionDpi" />
+              <span class="unit">dpi</span>
+            </div>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_front_color" data-tip="สีของแท่งบาร์โค้ดและตัวอักษร (แนะนำสีเข้มทึบเพื่อให้อ่านสแกนง่าย)">
+            <span class="field-label">Front color</span>
+            <div class="color-row">
+              <input type="text" class="input input-sm" style="width:86px" data-bind="frontColor" />
+              <input type="color" class="color-picker" data-color="frontColor" value="#000000" />
+            </div>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_back_color" data-tip="สีพื้นหลังของบาร์โค้ด (ค่าเริ่มต้นสีขาว #FFFFFF)">
+            <span class="field-label">Back color</span>
+            <div class="color-row">
+              <input type="text" class="input input-sm" style="width:86px" data-bind="backColor" />
+              <input type="color" class="color-picker" data-color="backColor" value="#FFFFFF" />
+            </div>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_transparent_bg" data-tip="ทำพื้นหลังให้โปร่งใส (Transparent) สำหรับนำไปวางซ้อนบนงานออกแบบ">
+            <span class="field-label" data-i18n="lbl_transparent_bg">Transparent background</span>
+            <label class="switch"><input type="checkbox" data-bind="transparentBg" /><span class="slider"></span></label>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_k100" data-tip="ส่งออกเป็นสีดำ K100 (CMYK 0/0/0/100) + Overprint ในไฟล์ PDF/EPS และส่งออก PNG เป็นโหมด Grayscale (ค่าเริ่มต้นสำหรับโรงพิมพ์)">
+            <span class="field-label">K100 Overprint (Grayscale PNG)</span>
+            <label class="switch"><input type="checkbox" data-bind="k100Overprint" /><span class="slider"></span></label>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: CUSTOM LABELS -->
+      <div class="inspector-body hidden" data-panel="labels">
+        <div class="section">
+          <div class="section-title">Custom Extra Labels</div>
+          <div class="field" data-i18n-tip="tip_top_label" data-tip="ข้อความหัวข้อเพิ่มเติมด้านบนสุดของบาร์โค้ด เช่น ชื่อสินค้า หรือแผนก">
+            <label class="field-label">Top Header Label</label>
+            <input type="text" class="input" data-bind="topLabel" data-i18n-placeholder="ph_top_label" placeholder="Product Title / Department" />
+          </div>
+          <div class="field" data-i18n-tip="tip_bottom_label" data-tip="ข้อความเพิ่มเติมด้านล่างสุดของบาร์โค้ด เช่น ราคา เลขล็อต หรือรหัสครุภัณฑ์">
+            <label class="field-label">Bottom Footer Label</label>
+            <input type="text" class="input" data-bind="bottomLabel" data-i18n-placeholder="ph_bottom_label" placeholder="Price / Lot / Asset Tag" />
+          </div>
+          <div class="field-row" data-i18n-tip="tip_label_size" data-tip="ขนาดตัวอักษรของข้อความหัว-ท้ายเพิ่มเติม (หน่วย pt)">
+            <span class="field-label">Label font size</span>
+            <div class="unit-wrap">
+              <input type="number" step="0.5" min="4" max="36" class="input input-sm" data-bind="customLabelSizePt" />
+              <span class="unit">pt</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: QUIET ZONES & CROP MARKS -->
+      <div class="inspector-body hidden" data-panel="margins">
+        <div class="section">
+          <div class="section-title">Quiet Zones (Margins)</div>
+          <div class="field-row" data-i18n-tip="tip_auto_margins" data-tip="กำหนดระยะขอบขาวรอบบาร์โค้ดอัตโนมัติตามมาตรฐานสากลเพื่อให้สแกนติดง่าย">
+            <span class="field-label" data-i18n="lbl_auto_margins">Automatic standard margins</span>
+            <label class="switch"><input type="checkbox" data-bind="autoQuietZone" /><span class="slider"></span></label>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_left_margin" data-tip="ระยะขอบว่างด้านซ้าย (mm)">
+            <span class="field-label">Left margin</span>
+            <div class="unit-wrap"><input type="number" step="0.5" min="0" max="50" class="input input-sm" data-bind="quietLeftMm" /><span class="unit">mm</span></div>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_right_margin" data-tip="ระยะขอบว่างด้านขวา (mm)">
+            <span class="field-label">Right margin</span>
+            <div class="unit-wrap"><input type="number" step="0.5" min="0" max="50" class="input input-sm" data-bind="quietRightMm" /><span class="unit">mm</span></div>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_top_margin" data-tip="ระยะขอบว่างด้านบน (mm)">
+            <span class="field-label">Top margin</span>
+            <div class="unit-wrap"><input type="number" step="0.5" min="0" max="50" class="input input-sm" data-bind="quietTopMm" /><span class="unit">mm</span></div>
+          </div>
+          <div class="field-row" data-i18n-tip="tip_bottom_margin" data-tip="ระยะขอบว่างด้านล่าง (mm)">
+            <span class="field-label">Bottom margin</span>
+            <div class="unit-wrap"><input type="number" step="0.5" min="0" max="50" class="input input-sm" data-bind="quietBottomMm" /><span class="unit">mm</span></div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">Prepress Marks</div>
+          <div class="field-row" data-i18n-tip="tip_crop_marks" data-tip="เพิ่มเส้นเครื่องหมายมุม (Crop Marks) สำหรับช่วยตัดขอบสติกเกอร์หรือฉลาก">
+            <span class="field-label" data-i18n="lbl_crop_marks">Show corner crop marks</span>
+            <label class="switch"><input type="checkbox" data-bind="showCropMarks" /><span class="slider"></span></label>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </section>
+</div>
+
+<!-- BATCH GENERATOR MODAL -->
+<div id="batch-modal" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Batch Barcode Generator</div>
+      <button class="btn btn-icon" data-action="close-batch">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="grid-3">
+      <div class="field"><label class="field-label">Prefix</label><input type="text" class="input input-mono" data-batch="prefix" value="0696-S" /></div>
+      <div class="field"><label class="field-label">Start Number</label><input type="number" class="input input-mono" data-batch="start" value="509901" /></div>
+      <div class="field"><label class="field-label">Count</label><input type="number" min="1" max="2000" class="input input-mono" data-batch="count" value="20" /></div>
+    </div>
+    <div class="grid-2">
+      <div class="field"><label class="field-label">Zero-Pad Digits</label><input type="number" min="1" max="14" class="input input-mono" data-batch="pad" value="6" /></div>
+      <div class="field"><label class="field-label">Suffix</label><input type="text" class="input input-mono" data-batch="suffix" value="" /></div>
+    </div>
+    <button class="btn btn-outline" data-action="fill-sequence" data-i18n="btn_fill_sequence">Generate Sequence into List Below</button>
+
+    <div class="field">
+      <label class="field-label" data-i18n="lbl_batch_list">Values List (One barcode per line — paste from Excel or CSV)</label>
+      <textarea class="textarea input-mono" style="height:130px" data-batch="list"></textarea>
+    </div>
+
+    <div class="field-row">
+      <div class="unit-wrap">
+        <span class="field-label">Export Format:</span>
+        <select class="select" style="width:150px" data-batch="format">
+          <option value="png">PNG (High-DPI)</option>
+          <option value="svg">SVG (Vector)</option>
+          <option value="pdf">PDF (Vector)</option>
+          <option value="eps">EPS (Prepress)</option>
+        </select>
+      </div>
+      <div class="topbar-right">
+        <button class="btn btn-outline" data-action="print-batch-sheet">Print Label Sheet</button>
+        <button class="btn btn-primary" data-action="export-batch-folder">Export All to Folder...</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div id="settings-modal" class="modal-backdrop hidden">
+  <div class="modal" style="width:520px">
+    <div class="modal-head">
+      <div class="modal-title">Studio Settings</div>
+      <button class="btn btn-icon" data-action="close-settings" data-i18n-tip="tip_close_settings" data-tip="ปิดหน้าต่างตั้งค่า">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="section" style="padding-top:4px;border:none">
+      <div class="section-title">Drag & Drop Export</div>
+      <div class="field-row" data-i18n-tip="tip_drag_format" data-tip="เลือกรูปแบบไฟล์ที่จะสร้างลงใน Hotfolder เมื่อลากบาร์โค้ดไปวางในโปรแกรมอื่น (เช่น Illustrator, Word, Desktop)">
+        <span class="field-label" data-i18n="lbl_drag_format">File format when dragging</span>
+        <select class="select" style="width:185px" data-setting="dragFormat">
+          <option value="svg">SVG (Vector)</option>
+          <option value="png">PNG (High-DPI Image)</option>
+          <option value="pdf">PDF (Prepress Vector)</option>
+          <option value="eps">EPS (PostScript)</option>
+        </select>
+      </div>
+
+      <div class="field" data-i18n-tip="tip_hotfolder_dir" data-tip="โฟลเดอร์ชั่วคราว (Hotfolder) ที่ใช้เก็บไฟล์เวลาลากไปวางในโปรแกรมอื่น">
+        <label class="field-label">Hotfolder Directory</label>
+        <div style="display:flex;gap:6px">
+          <input type="text" class="input input-mono" data-setting="hotfolderPath" readonly />
+          <button class="btn btn-outline" data-action="pick-hotfolder" data-i18n-tip="tip_pick_hotfolder" data-tip="เลือกโฟลเดอร์ Hotfolder ใหม่">Browse...</button>
+          <button class="btn btn-outline" data-action="open-hotfolder" data-i18n-tip="tip_open_hotfolder" data-tip="เปิดโฟลเดอร์ Hotfolder ใน Windows Explorer">Open</button>
+        </div>
+      </div>
+
+      <div class="field-row" data-i18n-tip="tip_auto_clean_hf" data-tip="ลบไฟล์เก่าใน Hotfolder อัตโนมัติทุกครั้งก่อนสร้างไฟล์ใหม่เวลาลาก">
+        <span class="field-label" data-i18n="lbl_auto_clean_hf">Auto-clean Hotfolder before drag</span>
+        <label class="switch"><input type="checkbox" data-setting="autoCleanHotfolder" /><span class="slider"></span></label>
+      </div>
+
+      <div class="field-row" data-i18n-tip="tip_auto_copy_drag" data-tip="คัดลอกภาพ PNG ลง Clipboard ควบคู่ไปด้วยทุกครั้งที่ลากบาร์โค้ด">
+        <span class="field-label" data-i18n="lbl_auto_copy_drag">Also copy PNG to Clipboard on drag</span>
+        <label class="switch"><input type="checkbox" data-setting="autoCopyOnDrag" /><span class="slider"></span></label>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Display & Defaults</div>
+      <div class="field-row" data-i18n-tip="tip_language" data-tip="เลือกภาษาของคำอธิบาย ข้อความตัวอย่าง (Placeholder) และ Tooltip (คำเฉพาะคง EN ไว้)">
+        <span class="field-label">Language (EN / TH)</span>
+        <select class="select" style="width:160px" data-setting="language">
+          <option value="th">ไทย (TH)</option>
+          <option value="en">English (EN)</option>
+        </select>
+      </div>
+      <div class="field-row" data-i18n-tip="tip_theme_setting" data-tip="กำหนดโหมดสีเริ่มต้นของโปรแกรม (Light / Dark)">
+        <span class="field-label">Theme</span>
+        <select class="select" style="width:160px" data-setting="theme">
+          <option value="light">Light Studio</option>
+          <option value="dark">Dark Studio</option>
+        </select>
+      </div>
+      <div class="field-row" data-i18n-tip="tip_default_font" data-tip="ฟอนต์เริ่มต้นสำหรับบาร์โค้ดที่สร้างใหม่">
+        <span class="field-label">Default Font</span>
+        <select class="select" style="width:160px" data-setting="defaultFont">
+          <option value="OCR-B">Barcode_OCRB</option>
+          <option value="OCR-A">OCR-A</option>
+          <option value="Cascadia Mono">Cascadia Mono</option>
+          <option value="Consolas">Consolas</option>
+          <option value="Fira Code">Fira Code</option>
+          <option value="Arial">Arial</option>
+        </select>
+      </div>
+      <div class="field-row" data-i18n-tip="tip_default_dpi" data-tip="ความละเอียด PNG เริ่มต้น (DPI)">
+        <span class="field-label">Default Resolution</span>
+        <div class="unit-wrap">
+          <input type="number" step="50" min="72" max="2400" class="input input-sm" data-setting="defaultDpi" />
+          <span class="unit">dpi</span>
+        </div>
+      </div>
+      <div class="field-row" data-i18n-tip="tip_remember_history" data-tip="บันทึกข้อมูลและค่าที่ตั้งล่าสุดของบาร์โค้ดแต่ละชนิดไว้โดยอัตโนมัติเมื่อสร้างสำเร็จ">
+        <span class="field-label" data-i18n="lbl_remember_history">Remember last valid code per symbology</span>
+        <label class="switch"><input type="checkbox" data-setting="rememberHistory" /><span class="slider"></span></label>
+      </div>
+    </div>
+
+    <div class="section" id="settings-about-section">
+      <div class="section-title" data-i18n="lbl_about_section">About & Credits</div>
+      <div class="about-card">
+        <div class="about-meta">
+          <div class="about-title" data-role="about-title">Bacode Studio v1.0.0</div>
+          <div class="about-sub" data-role="about-meta">By tonwtch · Built 2026-12-18</div>
+          <div class="about-sub" data-i18n="lbl_about_desc" style="font-family:var(--font-sans);margin-top:2px">Fast, crisp Rust desktop Barcode & 2D Code Studio</div>
+        </div>
+        <button class="btn btn-outline" data-action="open-github" data-i18n-tip="tip_github_link" data-tip="เปิดซอร์สโค้ดโปรเจกต์บน GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" style="width:15px;height:15px"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.1-.4-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.7-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>
+          <span>GitHub</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="field-row" style="justify-content:space-between;margin-top:4px">
+      <button class="btn btn-outline" data-action="reset-settings" data-i18n-tip="tip_reset_settings" data-tip="คืนค่าการตั้งค่าทั้งหมดกลับเป็นค่าเริ่มต้นของระบบ (Default Fallback)">Reset to Default</button>
+      <button class="btn btn-primary" data-action="save-settings" data-i18n-tip="tip_save_settings" data-tip="บันทึกการตั้งค่าทั้งหมด">Save Settings</button>
+    </div>
+  </div>
+</div>
+
+<!-- PRINT SHEET CONTAINER -->
+<div id="print-sheet"></div>
+
+<!-- CUSTOM THAI TOOLTIP -->
+<div id="ui-tooltip" role="tooltip"></div>
+
+<!-- TOAST NOTIFICATIONS -->
+<div id="toast-root"></div>
+
+<script>
+(() => {
+  const state = {
+    view: 'gallery',
+    category: 'All',
+    search: '',
+    symbologies: [],
+    presets: [],
+    history: {},
+    settings: {
+      dragFormat: 'svg',
+      hotfolderPath: '',
+      autoCleanHotfolder: true,
+      rememberHistory: true,
+      autoCopyOnDrag: false,
+      theme: 'light',
+      defaultDpi: 600,
+      defaultFont: 'OCR-B',
+      activeTab: 'content',
+      galleryCategory: 'All',
+      zoom: 3.5,
+      autoFit: true,
+      language: 'th'
+    },
+    thumbs: {},
+    selectedId: 'code-128',
+    zoom: 3.5,
+    autoFit: true,
+    lastRender: null,
+    config: {
+      symbology: 'code-128',
+      data: '0696-S509989',
+      addon: '',
+      wifi: { ssid: 'Office_WiFi_5G', password: 'SecurePassword2026', encryption: 'WPA', hidden: false },
+      vcard: { fullName: 'Somchai Jaidee', org: 'Department of Anesthesiology', title: 'Specialist', phone: '+66-81-234-5678', email: 'contact@example.org', website: 'https://example.org', address: 'Nakhon Ratchasima 30000' },
+      epc: { beneficiary: 'ACME Europe GmbH', iban: 'DE89370400440532013000', bic: 'COBADEFFXXX', amountEur: '49.90', reference: 'INV-2026-0042' },
+      showText: true,
+      fontFamily: 'OCR-B',
+      autoFontSize: true,
+      fontSizePt: 7.0,
+      textUnderBarcode: true,
+      textDistanceMm: 1.0,
+      codeSet: 'Auto',
+      ecLevel: 'M',
+      includeChecksum: true,
+      autoBarHeight: true,
+      barHeightMm: 8.0,
+      scalePercent: 100.0,
+      lightMarginIndicator: false,
+      bearerBars: true,
+      barWidthAdjustmentMm: 0.0,
+      resolutionDpi: 600.0,
+      frontColor: '#000000',
+      backColor: '#FFFFFF',
+      transparentBg: false,
+      k100Overprint: true,
+      topLabel: '',
+      bottomLabel: '',
+      customLabelSizePt: 6.5,
+      autoQuietZone: true,
+      quietLeftMm: 3.0,
+      quietRightMm: 3.0,
+      quietTopMm: 1.8,
+      quietBottomMm: 1.8,
+      showCropMarks: false,
+      customer: '',
+      comments: ''
+    }
+  };
+
+  const qs = (sel, root = document) => root.querySelector(sel);
+  const qsa = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  async function api(endpoint, body) {
+    const res = await fetch(`http://bacode.localhost/${endpoint}`, {
+      method: body !== undefined ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json' },
+      body: body !== undefined ? JSON.stringify(body) : undefined
+    });
+    return res.json();
+  }
+
+  function toast(msg) {
+    const root = qs('#toast-root');
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    root.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+  }
+
+  let prefsTimer = null;
+  function persistUiPrefs() {
+    clearTimeout(prefsTimer);
+    prefsTimer = setTimeout(() => {
+      state.settings.theme = document.documentElement.getAttribute('data-theme') || 'light';
+      state.settings.galleryCategory = state.category;
+      state.settings.zoom = state.zoom;
+      state.settings.autoFit = state.autoFit;
+      const activeTabEl = qs('.insp-tab.active');
+      if (activeTabEl) state.settings.activeTab = activeTabEl.getAttribute('data-tab') || 'content';
+      api('save-settings', state.settings);
+    }, 220);
+  }
+
+  const I18N = {
+    th: {
+      stage_caption: 'ลากบาร์โค้ดไปวางเพื่อดึงไฟล์จาก Hotfolder · Ctrl+C คัดลอก PNG · ลูกกลิ้งเมาส์เพื่อซูม',
+      lbl_addon: 'รหัสเสริม Add-on (2 หรือ 5 หลัก)',
+      lbl_auto_font_size: 'ปรับขนาดฟอนต์อัตโนมัติ',
+      lbl_text_under: 'แสดงข้อความใต้บาร์โค้ด',
+      lbl_text_dist: 'ระยะห่างจากบาร์โค้ด',
+      lbl_checksum: 'เพิ่ม Checksum ท้ายรหัส',
+      lbl_auto_bar_height: 'ความสูงแท่งอัตโนมัติ',
+      lbl_light_margin: 'แสดงแนว Quiet Zone (< >)',
+      lbl_bearer_bars: 'เส้นขอบบน-ล่าง (Bearer Bars)',
+      lbl_bwr: 'ชดเชยความหนาแท่ง (BWR)',
+      lbl_transparent_bg: 'พื้นหลังโปร่งใส (Transparent)',
+      lbl_auto_margins: 'ระยะขอบมาตรฐานอัตโนมัติ',
+      lbl_crop_marks: 'แสดงเส้นตัดขอบมุม (Crop Marks)',
+      btn_fill_sequence: 'สร้างลำดับตัวเลขลงในรายการด้านล่าง',
+      lbl_batch_list: 'รายการข้อมูล (1 บาร์โค้ดต่อบรรทัด — วางจาก Excel หรือ CSV ได้)',
+      lbl_drag_format: 'รูปแบบไฟล์เมื่อลากไปวาง (Drag)',
+      lbl_auto_clean_hf: 'ล้างไฟล์เก่าใน Hotfolder ก่อนลาก',
+      lbl_auto_copy_drag: 'คัดลอก PNG ลง Clipboard ด้วยเมื่อลาก',
+      lbl_remember_history: 'จำรหัสล่าสุดที่สร้างสำเร็จแยกตามชนิดบาร์โค้ด',
+      lbl_about_section: 'เกี่ยวกับ & เครดิตผู้พัฒนา (About)',
+      lbl_about_desc: 'โปรแกรมสร้างบาร์โค้ดและ QR ภาษา Rust น้ำหนักเบา คมชัดระดับโรงพิมพ์',
+      ph_gallery_search: 'Code-128, EAN-13, QR...',
+      ph_addon: '51000 หรือ 12',
+      ph_customer: 'ชื่อลูกค้า / โปรเจกต์',
+      ph_comments: 'หมายเหตุงานพิมพ์ / ฉลาก',
+      ph_top_label: 'ชื่อสินค้า / แผนก',
+      ph_bottom_label: 'ราคา / Lot / รหัสครุภัณฑ์',
+      tip_back_gallery: 'กลับไปหน้ารวมบาร์โค้ดทั้งหมด (ปุ่ม Esc)',
+      tip_save_preset: 'บันทึกบาร์โค้ดและการตั้งค่าปัจจุบันเก็บเป็นเทมเพลต (Preset) ไว้ใช้ซ้ำ',
+      tip_toggle_theme: 'สลับโหมดสีสว่าง / โหมดมืด (Light / Dark Theme)',
+      tip_open_settings: 'ตั้งค่าโปรแกรมโดยละเอียด (ภาษา, รูปแบบไฟล์ Drag & Drop และ Hotfolder)',
+      tip_gallery_search: 'ค้นหาชนิดบาร์โค้ดจากชื่อหรือรหัส เช่น Code-128, EAN, QR (กด Ctrl+F)',
+      tip_sym_switcher: 'เปลี่ยนมาตรฐานบาร์โค้ดทันที (ระบบจะจำโค้ดล่าสุดที่สร้างสำเร็จไว้ให้)',
+      tip_export: 'บันทึกไฟล์บาร์โค้ดเป็น PNG, SVG, PDF หรือ EPS (Ctrl+S)',
+      tip_export_png: 'ส่งออกรูปภาพ PNG ความละเอียดสูงตามค่า DPI ที่ตั้งไว้',
+      tip_export_svg: 'ส่งออกไฟล์เวกเตอร์ SVG คมชัดทุกขนาด หน่วยมิลลิเมตรแม่นยำ',
+      tip_export_pdf: 'ส่งออกเอกสาร PDF 1.4 เวกเตอร์สำหรับโรงพิมพ์และงานกราฟิก',
+      tip_export_eps: 'ส่งออกไฟล์ PostScript EPS สำหรับ Illustrator / CorelDRAW',
+      tip_copy_png: 'คัดลอกภาพบาร์โค้ด PNG ความละเอียดสูงลง Clipboard (กด Ctrl+C)',
+      tip_copy_svg: 'คัดลอกโค้ดเวกเตอร์ SVG ลง Clipboard เพื่อนำไปวางในโปรแกรมออกแบบ',
+      tip_print: 'สั่งพิมพ์บาร์โค้ดออกเครื่องพิมพ์หรือบันทึกเป็น PDF (กด Ctrl+P)',
+      tip_batch: 'สร้างบาร์โค้ดทีละหลายรายการแบบรันเลขหรือวางจาก Excel/CSV',
+      tip_stage: 'ลากบาร์โค้ดไปวางในโปรแกรมอื่นเพื่อดึงไฟล์จาก Hotfolder หรือกด Ctrl+C',
+      tip_status_pill: 'สถานะความถูกต้องของรหัสบาร์โค้ด',
+      tip_dims_label: 'ขนาดจริงของบาร์โค้ดเมื่อพิมพ์ (กว้าง × สูง หน่วยมิลลิเมตร)',
+      tip_px_label: 'ขนาดพิกเซลของไฟล์ PNG ตามความละเอียด DPI ที่เลือก',
+      tip_zoom_out: 'ย่อขนาดมุมมอง (-)',
+      tip_zoom_fit: 'ปรับขนาดให้พอดีหน้าจออัตโนมัติ',
+      tip_zoom_in: 'ขยายขนาดมุมมอง (+)',
+      tip_tab_content: 'ข้อมูลและรหัสภายในบาร์โค้ด + หมายเหตุ',
+      tip_tab_style: 'ตั้งค่าฟอนต์ ขนาดแท่ง ความละเอียด DPI และสี',
+      tip_tab_labels: 'เพิ่มข้อความหัวข้อด้านบนและด้านล่างบาร์โค้ด',
+      tip_tab_margins: 'ตั้งค่าระยะขอบว่าง (Quiet Zones) และเครื่องหมายตัดขอบ (Crop Marks)',
+      tip_fix_errors: 'แก้ไขรูปแบบข้อมูลและคำนวณเลขตรวจสอบ (Check Digit) ให้อัตโนมัติ',
+      tip_reset_default: 'ล้างค่าที่จำไว้และคืนค่ารหัสตัวอย่างเริ่มต้นของบาร์โค้ดนี้',
+      tip_show_text: 'เปิด/ปิด การแสดงตัวเลขหรือตัวอักษรกำกับใต้บาร์โค้ด',
+      tip_font: 'เลือกรูปแบบตัวอักษรสำหรับข้อความกำกับ (รองรับทั้งฟอนต์มาตรฐานบาร์โค้ดและฟอนต์สาย Coding)',
+      tip_auto_font_size: 'ปรับขนาดตัวอักษรอัตโนมัติให้สมดุลกับขนาดแท่งบาร์โค้ด',
+      tip_font_size: 'กำหนดขนาดตัวอักษรเอง (หน่วย Point) เมื่อปิดโหมดอัตโนมัติ',
+      tip_text_under: 'เลือกว่าจะแสดงข้อความไว้ด้านล่างหรือด้านบนแท่งบาร์โค้ด',
+      tip_text_dist: 'ระยะห่างระหว่างแท่งบาร์โค้ดกับตัวอักษร (หน่วยมิลลิเมตร)',
+      tip_code_set: 'เลือกชุดรหัส Code-128 (Auto จะสลับชุด A/B/C ให้อัตโนมัติเพื่อให้บาร์โค้ดสั้นที่สุด)',
+      tip_ec_level: 'ระดับการกู้คืนข้อมูลเมื่อโค้ดเสียหายหรือเปื้อน (L=ต่ำ, M=มาตรฐาน, Q=สูง, H=สูงสุด)',
+      tip_checksum: 'เพิ่มเลขตรวจสอบความถูกต้อง (Checksum) ท้ายรหัสสำหรับมาตรฐานที่รองรับ',
+      tip_auto_bar_height: 'ใช้ความสูงแท่งบาร์โค้ดมาตรฐานสากลของชนิดนั้นๆ อัตโนมัติ',
+      tip_bar_height: 'กำหนดความสูงของแท่งบาร์โค้ดเอง (หน่วยมิลลิเมตร)',
+      tip_scale: 'ย่อหรือขยายขนาดบาร์โค้ดทั้งชิ้นเป็นเปอร์เซ็นต์ (100% = ขนาดมาตรฐาน)',
+      tip_light_margin: 'แสดงเครื่องหมายลูกศร < > บอกแนวขอบขาว (Quiet Zone) ตามมาตรฐาน',
+      tip_bearer_bars: 'แสดงเส้นขอบหนาด้านบน-ล่างของ ITF-14 เพื่อช่วยเครื่องสแกนอ่านแม่นยำขึ้น',
+      tip_bwr: 'ชดเชยความหนาของแท่งบาร์โค้ด (Bar Width Reduction) เช่น -0.02 mm สำหรับงานพิมพ์หมึกซึม',
+      tip_resolution: 'ความละเอียดไฟล์ PNG ที่ส่งออก (แนะนำ 300 dpi สำหรับงานพิมพ์, 600+ dpi สำหรับสติกเกอร์เล็ก)',
+      tip_front_color: 'สีของแท่งบาร์โค้ดและตัวอักษร (แนะนำสีเข้มทึบเพื่อให้อ่านสแกนง่าย)',
+      tip_back_color: 'สีพื้นหลังของบาร์โค้ด (ค่าเริ่มต้นสีขาว #FFFFFF)',
+      tip_transparent_bg: 'ทำพื้นหลังให้โปร่งใส (Transparent) สำหรับนำไปวางซ้อนบนงานออกแบบ',
+      tip_k100: 'ส่งออกเป็นสีดำ K100 (CMYK 0/0/0/100) + Overprint ในไฟล์ PDF/EPS และส่งออก PNG เป็นโหมด Grayscale (ค่าเริ่มต้นสำหรับโรงพิมพ์)',
+      tip_top_label: 'ข้อความหัวข้อเพิ่มเติมด้านบนสุดของบาร์โค้ด เช่น ชื่อสินค้า หรือแผนก',
+      tip_bottom_label: 'ข้อความเพิ่มเติมด้านล่างสุดของบาร์โค้ด เช่น ราคา เลขล็อต หรือรหัสครุภัณฑ์',
+      tip_label_size: 'ขนาดตัวอักษรของข้อความหัว-ท้ายเพิ่มเติม (หน่วย pt)',
+      tip_auto_margins: 'กำหนดระยะขอบขาวรอบบาร์โค้ดอัตโนมัติตามมาตรฐานสากลเพื่อให้สแกนติดง่าย',
+      tip_left_margin: 'ระยะขอบว่างด้านซ้าย (mm)',
+      tip_right_margin: 'ระยะขอบว่างด้านขวา (mm)',
+      tip_top_margin: 'ระยะขอบว่างด้านบน (mm)',
+      tip_bottom_margin: 'ระยะขอบว่างด้านล่าง (mm)',
+      tip_crop_marks: 'เพิ่มเส้นเครื่องหมายมุม (Crop Marks) สำหรับช่วยตัดขอบสติกเกอร์หรือฉลาก',
+      tip_close_settings: 'ปิดหน้าต่างตั้งค่า',
+      tip_drag_format: 'เลือกรูปแบบไฟล์ที่จะสร้างลงใน Hotfolder เมื่อลากบาร์โค้ดไปวางในโปรแกรมอื่น (เช่น Illustrator, Word, Desktop)',
+      tip_hotfolder_dir: 'โฟลเดอร์ชั่วคราว (Hotfolder) ที่ใช้เก็บไฟล์เวลาลากไปวางในโปรแกรมอื่น',
+      tip_pick_hotfolder: 'เลือกโฟลเดอร์ Hotfolder ใหม่',
+      tip_open_hotfolder: 'เปิดโฟลเดอร์ Hotfolder ใน Windows Explorer',
+      tip_auto_clean_hf: 'ลบไฟล์เก่าใน Hotfolder อัตโนมัติทุกครั้งก่อนสร้างไฟล์ใหม่เวลาลาก',
+      tip_auto_copy_drag: 'คัดลอกภาพ PNG ลง Clipboard ควบคู่ไปด้วยทุกครั้งที่ลากบาร์โค้ด',
+      tip_language: 'เลือกภาษาของคำอธิบาย ข้อความตัวอย่าง (Placeholder) และ Tooltip (คำเฉพาะคง EN ไว้)',
+      tip_theme_setting: 'กำหนดโหมดสีเริ่มต้นของโปรแกรม (Light / Dark)',
+      tip_default_font: 'ฟอนต์เริ่มต้นสำหรับบาร์โค้ดที่สร้างใหม่',
+      tip_default_dpi: 'ความละเอียด PNG เริ่มต้น (DPI)',
+      tip_remember_history: 'บันทึกข้อมูลและค่าที่ตั้งล่าสุดของบาร์โค้ดแต่ละชนิดไว้โดยอัตโนมัติเมื่อสร้างสำเร็จ',
+      tip_reset_settings: 'คืนค่าการตั้งค่าทั้งหมดกลับเป็นค่าเริ่มต้นของระบบ (Default Fallback)',
+      tip_save_settings: 'บันทึกการตั้งค่าทั้งหมด',
+      tip_brand_credit: 'พัฒนาโดย tonwtch · คลิกเพื่อดูเครดิตและข้อมูลเวอร์ชัน',
+      tip_github_link: 'เปิดซอร์สโค้ดโปรเจกต์บน GitHub',
+      card_tip: 'คลิกเพื่อสร้างบาร์โค้ด '
+    },
+    en: {
+      stage_caption: 'Drag barcode to drop file from Hotfolder · Ctrl+C copies PNG · Wheel zooms',
+      lbl_addon: 'Supplemental Add-on (2 or 5 digits)',
+      lbl_auto_font_size: 'Automatic font size',
+      lbl_text_under: 'Display text under barcode',
+      lbl_text_dist: 'Distance from barcode',
+      lbl_checksum: 'Include optional checksum',
+      lbl_auto_bar_height: 'Automatic bar height',
+      lbl_light_margin: 'Light margin indicator',
+      lbl_bearer_bars: 'Protective bearer bars',
+      lbl_bwr: 'Bar width adjustment',
+      lbl_transparent_bg: 'Transparent background',
+      lbl_auto_margins: 'Automatic standard margins',
+      lbl_crop_marks: 'Show corner crop marks',
+      btn_fill_sequence: 'Generate Sequence into List Below',
+      lbl_batch_list: 'Values List (One barcode per line — paste from Excel or CSV)',
+      lbl_drag_format: 'File format when dragging',
+      lbl_auto_clean_hf: 'Auto-clean Hotfolder before drag',
+      lbl_auto_copy_drag: 'Also copy PNG to Clipboard on drag',
+      lbl_remember_history: 'Remember last valid code per symbology',
+      lbl_about_section: 'About & Credits',
+      lbl_about_desc: 'Fast, crisp Rust desktop Barcode & 2D Code Studio',
+      ph_gallery_search: 'Code-128, EAN-13, QR...',
+      ph_addon: '51000 or 12',
+      ph_customer: 'Customer / Project',
+      ph_comments: 'Prepress / label notes',
+      ph_top_label: 'Product Title / Department',
+      ph_bottom_label: 'Price / Lot / Asset Tag',
+      tip_back_gallery: 'Return to barcode Gallery (Esc)',
+      tip_save_preset: 'Save current barcode & styling as a reusable Preset',
+      tip_toggle_theme: 'Switch between Light and Dark Studio theme',
+      tip_open_settings: 'Open Studio Settings (Language, Drag & Drop format, Hotfolder)',
+      tip_gallery_search: 'Filter barcode standards by name or code (Ctrl+F)',
+      tip_sym_switcher: 'Switch symbology immediately (last valid code is remembered)',
+      tip_export: 'Export barcode as PNG, SVG, PDF, or EPS (Ctrl+S)',
+      tip_export_png: 'Export high-resolution PNG image at configured DPI',
+      tip_export_svg: 'Export crisp SVG vector with exact millimeter dimensions',
+      tip_export_pdf: 'Export prepress PDF 1.4 vector for print & design',
+      tip_export_eps: 'Export PostScript EPS vector for Illustrator / CorelDRAW',
+      tip_copy_png: 'Copy high-DPI PNG barcode image to Clipboard (Ctrl+C)',
+      tip_copy_svg: 'Copy SVG vector markup to Clipboard for design apps',
+      tip_print: 'Print barcode or save as PDF via print dialog (Ctrl+P)',
+      tip_batch: 'Generate multiple barcodes from sequence or Excel/CSV list',
+      tip_stage: 'Drag barcode to drop Hotfolder file into other apps, or press Ctrl+C',
+      tip_status_pill: 'Barcode validation status',
+      tip_dims_label: 'Physical print dimensions (width × height in mm)',
+      tip_px_label: 'PNG pixel dimensions at selected DPI',
+      tip_zoom_out: 'Zoom out (-)',
+      tip_zoom_fit: 'Auto-fit barcode to viewport',
+      tip_zoom_in: 'Zoom in (+)',
+      tip_tab_content: 'Barcode data, structured fields, and notes',
+      tip_tab_style: 'Font, bar dimensions, DPI, colors, and prepress output',
+      tip_tab_labels: 'Add custom header and footer labels',
+      tip_tab_margins: 'Configure Quiet Zones and corner crop marks',
+      tip_fix_errors: 'Automatically format data and recalculate Check Digit',
+      tip_reset_default: 'Reset to default sample data for this symbology',
+      tip_show_text: 'Show or hide human-readable text',
+      tip_font: 'Select human-readable font (Barcode standards & coding fonts)',
+      tip_auto_font_size: 'Automatically scale font size to match bar dimensions',
+      tip_font_size: 'Manual font size in points when auto-size is off',
+      tip_text_under: 'Place human-readable text below or above bars',
+      tip_text_dist: 'Gap between bars and text in millimeters',
+      tip_code_set: 'Select Code-128 subset (Auto optimizes A/B/C switching)',
+      tip_ec_level: 'Error correction capacity (L=Low, M=Standard, Q=Quartile, H=High)',
+      tip_checksum: 'Append optional checksum digit where supported',
+      tip_auto_bar_height: 'Use standard bar height for the selected symbology',
+      tip_bar_height: 'Manual bar height in millimeters',
+      tip_scale: 'Uniform barcode scale percentage (100% = standard)',
+      tip_light_margin: 'Show < > Quiet Zone indicator marks',
+      tip_bearer_bars: 'Show top/bottom protective bearer bars on ITF-14',
+      tip_bwr: 'Bar Width Reduction compensation (e.g. -0.02 mm for ink spread)',
+      tip_resolution: 'PNG export DPI (300+ dpi for print, 600+ dpi for small labels)',
+      tip_front_color: 'Bar and text color (dark solid recommended for scanning)',
+      tip_back_color: 'Background color (default #FFFFFF)',
+      tip_transparent_bg: 'Use transparent background for compositing',
+      tip_k100: 'Export K100 (CMYK 0/0/0/100) + Overprint in PDF/EPS and Grayscale PNG',
+      tip_top_label: 'Optional extra header text above the barcode',
+      tip_bottom_label: 'Optional extra footer text below the barcode',
+      tip_label_size: 'Font size for extra header/footer labels (pt)',
+      tip_auto_margins: 'Use standard international Quiet Zone margins automatically',
+      tip_left_margin: 'Left quiet zone margin (mm)',
+      tip_right_margin: 'Right quiet zone margin (mm)',
+      tip_top_margin: 'Top quiet zone margin (mm)',
+      tip_bottom_margin: 'Bottom quiet zone margin (mm)',
+      tip_crop_marks: 'Add corner crop marks for die-cut labels and stickers',
+      tip_close_settings: 'Close settings modal',
+      tip_drag_format: 'File format generated in Hotfolder when dragging barcode',
+      tip_hotfolder_dir: 'Temporary Hotfolder path used for drag-and-drop files',
+      tip_pick_hotfolder: 'Choose a different Hotfolder directory',
+      tip_open_hotfolder: 'Open Hotfolder in Windows Explorer',
+      tip_auto_clean_hf: 'Automatically clean old Hotfolder files before dragging',
+      tip_auto_copy_drag: 'Also copy PNG image to Clipboard on drag',
+      tip_language: 'Choose language for descriptions, placeholders, and tooltips (specific terms stay EN)',
+      tip_theme_setting: 'Default studio color theme (Light / Dark)',
+      tip_default_font: 'Default font for newly created barcodes',
+      tip_default_dpi: 'Default PNG resolution (DPI)',
+      tip_remember_history: 'Automatically remember last valid code per symbology',
+      tip_reset_settings: 'Restore all settings to system defaults',
+      tip_save_settings: 'Save all settings',
+      tip_brand_credit: 'Created by tonwtch · Click for credits & build info',
+      tip_github_link: 'Open project repository on GitHub',
+      card_tip: 'Click to create '
+    }
+  };
+
+  function currentLang() {
+    return (state.settings && state.settings.language === 'en') ? 'en' : 'th';
+  }
+
+  function t(key) {
+    const lang = currentLang();
+    return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || '';
+  }
+
+  function applyLanguage() {
+    qsa('[data-i18n]').forEach(el => {
+      const val = t(el.getAttribute('data-i18n'));
+      if (val) el.textContent = val;
+    });
+    qsa('[data-i18n-placeholder]').forEach(el => {
+      const val = t(el.getAttribute('data-i18n-placeholder'));
+      if (val) el.setAttribute('placeholder', val);
+    });
+    qsa('[data-i18n-tip]').forEach(el => {
+      const val = t(el.getAttribute('data-i18n-tip'));
+      if (val) el.setAttribute('data-tip', val);
+    });
+  }
+
+  function applySettingsToUI() {
+    const s = state.settings || {};
+    document.documentElement.setAttribute('data-theme', s.theme === 'dark' ? 'dark' : 'light');
+    applyLanguage();
+    state.category = s.galleryCategory || 'All';
+    state.autoFit = s.autoFit !== false;
+    if (!state.autoFit && typeof s.zoom === 'number' && s.zoom >= 0.35 && s.zoom <= 8.0) {
+      state.zoom = s.zoom;
+    }
+    const tabName = s.activeTab || 'content';
+    qsa('.insp-tab').forEach(t => t.classList.toggle('active', t.getAttribute('data-tab') === tabName));
+    qsa('[data-panel]').forEach(p => p.classList.toggle('hidden', p.getAttribute('data-panel') !== tabName));
+  }
+
+  function currentMeta() {
+    return state.symbologies.find(s => s.id === state.config.symbology) || state.symbologies[0];
+  }
+
+  function renderCategoryPills() {
+    const cats = ['All', 'My Presets', '1D Retail', '1D Industrial', 'GS1 DataBar', '2D Codes', 'Postal'];
+    const wrap = qs('[data-role="category-pills"]');
+    wrap.innerHTML = '';
+    for (const c of cats) {
+      const btn = document.createElement('button');
+      btn.className = 'cat-pill' + (state.category === c ? ' active' : '');
+      const count = c === 'All'
+        ? state.symbologies.length + state.presets.length
+        : c === 'My Presets'
+          ? state.presets.length
+          : state.symbologies.filter(s => s.category === c).length;
+      btn.textContent = `${c} (${count})`;
+      btn.addEventListener('click', () => {
+        state.category = c;
+        renderCategoryPills();
+        renderGalleryCards();
+        persistUiPrefs();
+      });
+      wrap.appendChild(btn);
+    }
+  }
+
+  function renderGalleryCards() {
+    const grid = qs('[data-role="cards-grid"]');
+    grid.innerHTML = '';
+    const q = state.search.trim().toLowerCase();
+
+    // User Saved Presets first if 'All' or 'My Presets'
+    if (state.category === 'All' || state.category === 'My Presets') {
+      for (const p of state.presets) {
+        if (q && !p.title.toLowerCase().includes(q) && !p.config.data.toLowerCase().includes(q)) continue;
+        const card = document.createElement('div');
+        card.className = 'sym-card' + (state.selectedId === p.id ? ' selected' : '');
+        card.innerHTML = `
+          <button class="preset-del" title="Delete Preset">&times;</button>
+          <div class="sym-thumb">${state.thumbs[p.id] || state.thumbs[p.config.symbology] || ''}</div>
+          <div class="sym-meta">
+            <span class="sym-title">${escapeHtml(p.title)}</span>
+            <span class="sym-badge">Preset</span>
+          </div>
+        `;
+        card.querySelector('.preset-del').addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          const r = await api('delete-preset', { id: p.id });
+          if (r.presets) state.presets = r.presets;
+          renderCategoryPills();
+          renderGalleryCards();
+          toast('Deleted preset');
+        });
+        card.addEventListener('click', () => {
+          state.selectedId = p.id;
+          state.config = JSON.parse(JSON.stringify(p.config));
+          openEditor();
+        });
+        grid.appendChild(card);
+      }
+    }
+
+    if (state.category !== 'My Presets') {
+      for (const s of state.symbologies) {
+        if (state.category !== 'All' && s.category !== state.category) continue;
+        if (q && !s.name.toLowerCase().includes(q) && !s.category.toLowerCase().includes(q) && !s.id.includes(q)) continue;
+        const card = document.createElement('div');
+        card.className = 'sym-card' + (state.selectedId === s.id ? ' selected' : '');
+        card.setAttribute('data-tip', `${t('card_tip')}${s.name}`);
+        card.innerHTML = `
+          <div class="sym-thumb">${state.thumbs[s.id] || ''}</div>
+          <div class="sym-meta">
+            <span class="sym-title">${escapeHtml(s.name)}</span>
+            <span class="sym-badge">${escapeHtml(s.category)}</span>
+          </div>
+        `;
+        card.addEventListener('click', () => {
+          state.selectedId = s.id;
+          selectSymbology(s.id);
+          openEditor();
+        });
+        grid.appendChild(card);
+      }
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+  }
+
+  function selectSymbology(symId, forceDefault = false) {
+    const meta = state.symbologies.find(s => s.id === symId);
+    if (!meta) return;
+    if (!forceDefault && state.history[symId]) {
+      state.config = JSON.parse(JSON.stringify(state.history[symId]));
+    } else {
+      state.config.symbology = meta.id;
+      state.config.data = meta.defaultData;
+      state.config.addon = meta.defaultAddon || '';
+      state.config.fontFamily = (state.settings && state.settings.defaultFont) || 'OCR-B';
+      state.config.resolutionDpi = (state.settings && state.settings.defaultDpi) || 300;
+      state.config.autoBarHeight = true;
+      state.config.autoFontSize = true;
+      state.config.autoQuietZone = true;
+    }
+    state.autoFit = state.settings ? state.settings.autoFit !== false : true;
+  }
+
+  function openEditor() {
+    state.view = 'editor';
+    qs('#gallery-view').classList.add('hidden');
+    qs('#editor-view').classList.remove('hidden');
+    qs('[data-action="back-gallery"]').classList.remove('hidden');
+    syncFormFromState();
+    requestRender();
+  }
+
+  function openGallery() {
+    state.view = 'gallery';
+    qs('#editor-view').classList.add('hidden');
+    qs('#gallery-view').classList.remove('hidden');
+    qs('[data-action="back-gallery"]').classList.add('hidden');
+    renderGalleryCards();
+  }
+
+  function syncFormFromState() {
+    const c = state.config;
+    const meta = currentMeta();
+
+    const sw = qs('[data-role="sym-switcher"]');
+    sw.value = c.symbology;
+
+    qsa('[data-bind]').forEach(el => {
+      const key = el.getAttribute('data-bind');
+      if (el.type === 'checkbox') {
+        el.checked = Boolean(c[key]);
+      } else if (document.activeElement !== el) {
+        el.value = c[key] ?? '';
+      }
+    });
+
+    qsa('[data-color]').forEach(el => {
+      const key = el.getAttribute('data-color');
+      if (/^#[0-9a-fA-F]{6}$/.test(c[key] || '')) {
+        el.value = c[key];
+      }
+    });
+
+    qsa('[data-wifi]').forEach(el => {
+      const k = el.getAttribute('data-wifi');
+      if (el.type === 'checkbox') el.checked = Boolean(c.wifi[k]);
+      else if (document.activeElement !== el) el.value = c.wifi[k] ?? '';
+    });
+    qsa('[data-vcard]').forEach(el => {
+      const k = el.getAttribute('data-vcard');
+      if (document.activeElement !== el) el.value = c.vcard[k] ?? '';
+    });
+    qsa('[data-epc]').forEach(el => {
+      const k = el.getAttribute('data-epc');
+      if (document.activeElement !== el) el.value = c.epc[k] ?? '';
+    });
+
+    // Contextual visibility
+    const isWifi = c.symbology === 'wifi-qr';
+    const isVcard = c.symbology === 'qr-vcard';
+    const isEpc = c.symbology === 'epc-qr';
+    qs('[data-group="raw-data"]').classList.toggle('hidden', isWifi || isVcard || isEpc);
+    qs('[data-group="wifi"]').classList.toggle('hidden', !isWifi);
+    qs('[data-group="vcard"]').classList.toggle('hidden', !isVcard);
+    qs('[data-group="epc"]').classList.toggle('hidden', !isEpc);
+    qs('[data-group="addon"]').classList.toggle('hidden', !(meta && meta.supportsAddon));
+    qs('[data-group="code-set"]').classList.toggle('hidden', !(meta && meta.supportsCodeSet));
+    qs('[data-group="ec-level"]').classList.toggle('hidden', !(meta && meta.supportsEcLevel));
+    qs('[data-group="bearer-bars"]').classList.toggle('hidden', !(meta && meta.supportsBearer));
+
+    // Disable manual inputs when automatic toggles are enabled
+    qs('[data-bind="fontSizePt"]').disabled = c.autoFontSize;
+    qs('[data-bind="barHeightMm"]').disabled = c.autoBarHeight;
+    ['quietLeftMm', 'quietRightMm', 'quietTopMm', 'quietBottomMm'].forEach(k => {
+      qs(`[data-bind="${k}"]`).disabled = c.autoQuietZone;
+    });
+
+    qs('[data-role="sym-hint"]').textContent = meta ? meta.hint : '';
+    qs('[data-role="menu-dpi"]').textContent = `${Math.round(c.resolutionDpi)} DPI`;
+  }
+
+  let renderTimer = null;
+  function scheduleRender() {
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(requestRender, 16);
+  }
+
+  async function requestRender() {
+    const res = await api('render', state.config);
+    state.lastRender = res;
+    const stage = qs('[data-role="barcode-stage"]');
+    const errBox = qs('[data-role="error-box"]');
+    const pill = qs('[data-role="status-pill"]');
+
+    stage.classList.toggle('checker', Boolean(state.config.transparentBg));
+
+    if (res.ok) {
+      stage.innerHTML = res.svg;
+      errBox.classList.add('hidden');
+      if (!res.error) {
+        state.history[state.config.symbology] = JSON.parse(JSON.stringify(state.config));
+        state.thumbs[state.config.symbology] = res.svg;
+      }
+      if (res.warning) {
+        pill.className = 'status-pill status-warn';
+        pill.textContent = res.warning;
+      } else {
+        pill.className = 'status-pill status-ok';
+        pill.textContent = 'Valid';
+      }
+
+      qs('[data-role="dimensions-label"]').textContent =
+        `${res.widthMm.toFixed(2)} × ${res.heightMm.toFixed(2)} mm`;
+      qs('[data-role="pixels-label"]').textContent =
+        `${res.pixelWidth} × ${res.pixelHeight} px @ ${Math.round(state.config.resolutionDpi)} DPI`;
+
+      if (state.autoFit) {
+        fitZoomToViewport(res.widthMm, res.heightMm);
+      } else {
+        applyZoom();
+      }
+    } else {
+      errBox.textContent = res.error || 'Invalid input for this barcode standard';
+      errBox.classList.remove('hidden');
+      pill.className = 'status-pill status-err';
+      pill.textContent = 'Check input';
+    }
+  }
+
+  function fitZoomToViewport(wMm, hMm) {
+    const vp = qs('[data-role="canvas-viewport"]');
+    const availW = Math.max(240, vp.clientWidth - 96);
+    const availH = Math.max(180, vp.clientHeight - 110);
+    const basePxW = wMm * 3.7795;
+    const basePxH = hMm * 3.7795;
+    const fit = Math.min(availW / Math.max(1, basePxW), availH / Math.max(1, basePxH));
+    state.zoom = Math.max(0.5, Math.min(5.5, fit * 0.85));
+    applyZoom();
+  }
+
+  function applyZoom() {
+    const stage = qs('[data-role="barcode-stage"]');
+    const svg = stage.querySelector('svg');
+    if (svg && state.lastRender && state.lastRender.ok) {
+      const pxW = state.lastRender.widthMm * 3.7795 * state.zoom;
+      const pxH = state.lastRender.heightMm * 3.7795 * state.zoom;
+      svg.style.width = `${pxW.toFixed(1)}px`;
+      svg.style.height = `${pxH.toFixed(1)}px`;
+    }
+    qs('[data-role="zoom-label"]').textContent = `${Math.round(state.zoom * 100)}%`;
+  }
+
+  function bindEvents() {
+    // Theme toggle
+    qs('[data-action="toggle-theme"]').addEventListener('click', () => {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+      persistUiPrefs();
+    });
+
+    // Navigation
+    qs('[data-action="back-gallery"]').addEventListener('click', openGallery);
+
+    // Search
+    qs('[data-role="gallery-search"]').addEventListener('input', (e) => {
+      state.search = e.target.value;
+      renderGalleryCards();
+    });
+
+    // Symbology switcher in editor
+    qs('[data-role="sym-switcher"]').addEventListener('change', (e) => {
+      selectSymbology(e.target.value);
+      syncFormFromState();
+      requestRender();
+    });
+
+    // Inspector tabs
+    qsa('.insp-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const target = tab.getAttribute('data-tab');
+        qsa('.insp-tab').forEach(t => t.classList.toggle('active', t === tab));
+        qsa('[data-panel]').forEach(p => p.classList.toggle('hidden', p.getAttribute('data-panel') !== target));
+        persistUiPrefs();
+      });
+    });
+
+    // Bind standard config inputs
+    qsa('[data-bind]').forEach(el => {
+      const key = el.getAttribute('data-bind');
+      const evt = (el.type === 'checkbox' || el.tagName === 'SELECT') ? 'change' : 'input';
+      el.addEventListener(evt, () => {
+        if (el.type === 'checkbox') {
+          state.config[key] = el.checked;
+        } else if (el.type === 'number') {
+          const v = parseFloat(el.value);
+          if (!Number.isNaN(v)) state.config[key] = v;
+        } else {
+          state.config[key] = el.value;
+        }
+        syncFormFromState();
+        scheduleRender();
+      });
+    });
+
+    // Color pickers
+    qsa('[data-color]').forEach(el => {
+      const key = el.getAttribute('data-color');
+      el.addEventListener('input', () => {
+        state.config[key] = el.value.toUpperCase();
+        syncFormFromState();
+        scheduleRender();
+      });
+    });
+
+    // Structured QR forms
+    qsa('[data-wifi]').forEach(el => {
+      const k = el.getAttribute('data-wifi');
+      el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
+        state.config.wifi[k] = el.type === 'checkbox' ? el.checked : el.value;
+        scheduleRender();
+      });
+    });
+    qsa('[data-vcard]').forEach(el => {
+      const k = el.getAttribute('data-vcard');
+      el.addEventListener('input', () => {
+        state.config.vcard[k] = el.value;
+        scheduleRender();
+      });
+    });
+    qsa('[data-epc]').forEach(el => {
+      const k = el.getAttribute('data-epc');
+      el.addEventListener('input', () => {
+        state.config.epc[k] = el.value;
+        scheduleRender();
+      });
+    });
+
+    // Fix errors button
+    qs('[data-action="fix-errors"]').addEventListener('click', async () => {
+      const r = await api('fix', state.config);
+      if (r.fixedData) {
+        state.config.data = r.fixedData;
+        syncFormFromState();
+        await requestRender();
+        toast(`Normalized to ${r.fixedData}`);
+      }
+    });
+
+    // Reset to default sample button
+    qs('[data-action="reset-default"]').addEventListener('click', async () => {
+      selectSymbology(state.config.symbology, true);
+      syncFormFromState();
+      await requestRender();
+      toast('Reset to default sample');
+    });
+
+    // Save Preset
+    qs('[data-action="new-preset"]').addEventListener('click', async () => {
+      const meta = currentMeta();
+      const count = state.presets.filter(p => p.config.symbology === state.config.symbology).length + 1;
+      const title = `${meta ? meta.name : 'Barcode'} ${count}`;
+      const r = await api('save-preset', { title, config: state.config });
+      if (r.presets) {
+        state.presets = r.presets;
+        if (state.lastRender && state.lastRender.svg && r.savedId) {
+          state.thumbs[r.savedId] = state.lastRender.svg;
+        }
+        renderCategoryPills();
+        if (state.view === 'gallery') renderGalleryCards();
+        toast(`Saved preset "${title}"`);
+      }
+    });
+
+    // Export dropdown
+    const expMenu = qs('[data-role="export-menu"]');
+    qs('[data-action="toggle-export-menu"]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      expMenu.classList.toggle('hidden');
+    });
+    document.addEventListener('click', () => expMenu.classList.add('hidden'));
+
+    qsa('[data-export]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const format = btn.getAttribute('data-export');
+        expMenu.classList.add('hidden');
+        const r = await api('export', { format, config: state.config });
+        if (r.savedPath) toast(`Saved ${r.savedPath}`);
+        else if (r.error) toast(`Error: ${r.error}`);
+      });
+    });
+
+    // Copy PNG & Copy SVG
+    qs('[data-action="copy-png"]').addEventListener('click', async () => {
+      const r = await api('copy-png', state.config);
+      if (r.ok) toast(`Copied ${Math.round(state.config.resolutionDpi)} DPI PNG to clipboard`);
+      else toast(r.error || 'Copy failed');
+    });
+
+    qs('[data-action="copy-svg"]').addEventListener('click', async () => {
+      const r = await api('copy-svg', state.config);
+      if (r.ok) toast('Copied Vector SVG to clipboard');
+      else toast(r.error || 'Copy failed');
+    });
+
+    // Native Windows OLE File Drag from Hotfolder (CF_HDROP)
+    const stageEl = qs('[data-role="barcode-stage"]');
+    let dragOrigin = null;
+    let dragDispatched = false;
+
+    stageEl.addEventListener('dragstart', (e) => e.preventDefault());
+    stageEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !state.lastRender || !state.lastRender.ok) return;
+      dragOrigin = { x: e.clientX, y: e.clientY };
+      dragDispatched = false;
+    });
+    window.addEventListener('mousemove', async (e) => {
+      if (!dragOrigin || dragDispatched) return;
+      const dist = Math.hypot(e.clientX - dragOrigin.x, e.clientY - dragOrigin.y);
+      if (dist >= 6) {
+        dragDispatched = true;
+        dragOrigin = null;
+        const r = await api('start-drag', state.config);
+        if (r.ok && r.format) {
+          toast(`Hotfolder ready: ${r.format}`);
+        }
+      }
+    });
+    window.addEventListener('mouseup', () => {
+      dragOrigin = null;
+      dragDispatched = false;
+    });
+
+    // Settings Modal
+    const settingsModal = qs('#settings-modal');
+    function syncSettingsUI() {
+      const s = state.settings || {};
+      qs('[data-setting="dragFormat"]').value = s.dragFormat || 'svg';
+      qs('[data-setting="hotfolderPath"]').value = s.hotfolderPath || '';
+      qs('[data-setting="autoCleanHotfolder"]').checked = s.autoCleanHotfolder !== false;
+      qs('[data-setting="autoCopyOnDrag"]').checked = Boolean(s.autoCopyOnDrag);
+      qs('[data-setting="rememberHistory"]').checked = s.rememberHistory !== false;
+      qs('[data-setting="language"]').value = s.language === 'en' ? 'en' : 'th';
+      qs('[data-setting="theme"]').value = s.theme === 'dark' ? 'dark' : 'light';
+      qs('[data-setting="defaultFont"]').value = s.defaultFont || 'OCR-B';
+      qs('[data-setting="defaultDpi"]').value = s.defaultDpi || 300;
+    }
+
+    qs('[data-action="open-settings"]').addEventListener('click', () => {
+      syncSettingsUI();
+      settingsModal.classList.remove('hidden');
+    });
+    qs('[data-role="brand-credit"]').addEventListener('click', () => {
+      syncSettingsUI();
+      settingsModal.classList.remove('hidden');
+      const aboutSec = qs('#settings-about-section');
+      if (aboutSec) aboutSec.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    });
+    qs('[data-action="open-github"]').addEventListener('click', () => {
+      const url = (state.appInfo && state.appInfo.github) || 'https://github.com/hokpeephokpeep/Bacode-beta';
+      api('open-url', { url });
+    });
+    qs('[data-action="close-settings"]').addEventListener('click', () => settingsModal.classList.add('hidden'));
+
+    qs('[data-action="pick-hotfolder"]').addEventListener('click', async () => {
+      const r = await api('pick-hotfolder', {});
+      if (r.ok && r.settings) {
+        state.settings = r.settings;
+        syncSettingsUI();
+        toast('Updated Hotfolder path');
+      }
+    });
+
+    qs('[data-action="open-hotfolder"]').addEventListener('click', () => api('open-hotfolder', {}));
+
+    qs('[data-action="reset-settings"]').addEventListener('click', async () => {
+      const r = await api('reset-settings', {});
+      if (r.ok && r.settings) {
+        state.settings = r.settings;
+        applySettingsToUI();
+        syncSettingsUI();
+        renderCategoryPills();
+        renderGalleryCards();
+        toast('Settings restored to default');
+      }
+    });
+
+    qs('[data-action="save-settings"]').addEventListener('click', async () => {
+      const dpiVal = parseFloat(qs('[data-setting="defaultDpi"]').value || '300');
+      const next = Object.assign({}, state.settings, {
+        dragFormat: qs('[data-setting="dragFormat"]').value,
+        hotfolderPath: qs('[data-setting="hotfolderPath"]').value,
+        autoCleanHotfolder: qs('[data-setting="autoCleanHotfolder"]').checked,
+        autoCopyOnDrag: qs('[data-setting="autoCopyOnDrag"]').checked,
+        rememberHistory: qs('[data-setting="rememberHistory"]').checked,
+        language: qs('[data-setting="language"]').value,
+        theme: qs('[data-setting="theme"]').value,
+        defaultFont: qs('[data-setting="defaultFont"]').value,
+        defaultDpi: Number.isNaN(dpiVal) ? 300 : Math.max(72, Math.min(2400, dpiVal))
+      });
+      const r = await api('save-settings', next);
+      if (r.ok && r.settings) {
+        state.settings = r.settings;
+        applySettingsToUI();
+        renderGalleryCards();
+        settingsModal.classList.add('hidden');
+        toast(`Settings saved (Drag: ${next.dragFormat.toUpperCase()}, Lang: ${next.language.toUpperCase()})`);
+      }
+    });
+
+    // Print single
+    qs('[data-action="print-single"]').addEventListener('click', () => {
+      if (!state.lastRender || !state.lastRender.ok) return;
+      const sheet = qs('#print-sheet');
+      sheet.innerHTML = `<div class="print-cell">${state.lastRender.svg}</div>`;
+      window.print();
+    });
+
+    // Zoom controls & wheel
+    qsa('[data-zoom]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const dir = btn.getAttribute('data-zoom');
+        if (dir === 'in') {
+          state.autoFit = false;
+          state.zoom = Math.min(8.0, state.zoom * 1.2);
+          applyZoom();
+        } else if (dir === 'out') {
+          state.autoFit = false;
+          state.zoom = Math.max(0.35, state.zoom / 1.2);
+          applyZoom();
+        } else {
+          state.autoFit = true;
+          if (state.lastRender && state.lastRender.ok) {
+            fitZoomToViewport(state.lastRender.widthMm, state.lastRender.heightMm);
+          }
+        }
+        persistUiPrefs();
+      });
+    });
+
+    qs('[data-role="canvas-viewport"]').addEventListener('wheel', (e) => {
+      e.preventDefault();
+      state.autoFit = false;
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      state.zoom = Math.max(0.35, Math.min(8.0, state.zoom * factor));
+      applyZoom();
+      persistUiPrefs();
+    }, { passive: false });
+
+    window.addEventListener('resize', () => {
+      if (state.view === 'editor' && state.autoFit && state.lastRender && state.lastRender.ok) {
+        fitZoomToViewport(state.lastRender.widthMm, state.lastRender.heightMm);
+      }
+    });
+
+    // Batch Modal
+    const batchModal = qs('#batch-modal');
+    qs('[data-action="open-batch"]').addEventListener('click', () => {
+      batchModal.classList.remove('hidden');
+      if (!qs('[data-batch="list"]').value.trim()) {
+        fillBatchSequence();
+      }
+    });
+    qs('[data-action="close-batch"]').addEventListener('click', () => batchModal.classList.add('hidden'));
+
+    function fillBatchSequence() {
+      const prefix = qs('[data-batch="prefix"]').value;
+      const start = parseInt(qs('[data-batch="start"]').value || '1', 10);
+      const count = Math.min(2000, Math.max(1, parseInt(qs('[data-batch="count"]').value || '10', 10)));
+      const pad = Math.min(16, Math.max(1, parseInt(qs('[data-batch="pad"]').value || '4', 10)));
+      const suffix = qs('[data-batch="suffix"]').value;
+      const lines = [];
+      for (let i = 0; i < count; i++) {
+        lines.push(`${prefix}${String(start + i).padStart(pad, '0')}${suffix}`);
+      }
+      qs('[data-batch="list"]').value = lines.join('\n');
+    }
+
+    qs('[data-action="fill-sequence"]').addEventListener('click', fillBatchSequence);
+
+    qs('[data-action="export-batch-folder"]').addEventListener('click', async () => {
+      const items = qs('[data-batch="list"]').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (!items.length) return toast('Enter at least one line in batch list');
+      const format = qs('[data-batch="format"]').value;
+      const r = await api('batch-export', { items, format, config: state.config });
+      if (r.exportedCount) {
+        batchModal.classList.add('hidden');
+        toast(`Exported ${r.exportedCount} barcodes to ${r.folder}`);
+      } else if (r.error) {
+        toast(`Batch error: ${r.error}`);
+      }
+    });
+
+    qs('[data-action="print-batch-sheet"]').addEventListener('click', async () => {
+      const items = qs('[data-batch="list"]').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 200);
+      if (!items.length) return toast('Enter at least one line in batch list');
+      const r = await api('batch-svgs', { items, config: state.config });
+      if (r.svgs && r.svgs.length) {
+        const sheet = qs('#print-sheet');
+        sheet.innerHTML = r.svgs.map(svg => `<div class="print-cell">${svg}</div>`).join('');
+        batchModal.classList.add('hidden');
+        window.print();
+      }
+    });
+
+    // Global Keyboard Shortcuts
+    document.addEventListener('keydown', async (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        if (state.view === 'gallery') {
+          e.preventDefault();
+          qs('[data-role="gallery-search"]').focus();
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        if (state.view === 'editor') {
+          e.preventDefault();
+          const r = await api('export', { format: 'png', config: state.config });
+          if (r.savedPath) toast(`Saved ${r.savedPath}`);
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+        const tag = (document.activeElement && document.activeElement.tagName) || '';
+        if (state.view === 'editor' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+          e.preventDefault();
+          const r = await api('copy-png', state.config);
+          if (r.ok) toast(`Copied ${Math.round(state.config.resolutionDpi)} DPI PNG to clipboard`);
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        if (state.view === 'editor') {
+          e.preventDefault();
+          qs('[data-action="print-single"]').click();
+        }
+      } else if (e.key === 'Escape') {
+        if (!settingsModal.classList.contains('hidden')) {
+          settingsModal.classList.add('hidden');
+        } else if (!batchModal.classList.contains('hidden')) {
+          batchModal.classList.add('hidden');
+        } else if (state.view === 'editor') {
+          openGallery();
+        }
+      }
+    });
+  }
+
+  function initTooltips() {
+    const tip = qs('#ui-tooltip');
+    let activeTarget = null;
+
+    function positionTip(el) {
+      const rect = el.getBoundingClientRect();
+      const tw = tip.offsetWidth || 220;
+      const th = tip.offsetHeight || 34;
+      let left = rect.left + (rect.width - tw) / 2;
+      left = Math.max(8, Math.min(window.innerWidth - tw - 8, left));
+      let top = rect.bottom + 8;
+      if (top + th > window.innerHeight - 8) {
+        top = Math.max(8, rect.top - th - 8);
+      }
+      tip.style.left = `${Math.round(left)}px`;
+      tip.style.top = `${Math.round(top)}px`;
+    }
+
+    document.addEventListener('mouseover', (e) => {
+      const el = e.target.closest('[data-tip]');
+      if (!el) return;
+      const text = el.getAttribute('data-tip');
+      if (!text) return;
+      activeTarget = el;
+      tip.textContent = text;
+      tip.classList.add('visible');
+      positionTip(el);
+    });
+
+    document.addEventListener('mouseout', (e) => {
+      if (!activeTarget) return;
+      const rel = e.relatedTarget ? e.relatedTarget.closest('[data-tip]') : null;
+      if (rel !== activeTarget) {
+        activeTarget = null;
+        tip.classList.remove('visible');
+      }
+    });
+
+    document.addEventListener('mousedown', () => {
+      activeTarget = null;
+      tip.classList.remove('visible');
+    });
+  }
+
+  async function boot() {
+    initTooltips();
+    bindEvents();
+    const init = await api('init');
+    state.symbologies = init.symbologies || [];
+    state.presets = init.presets || [];
+    state.history = init.history || {};
+    state.settings = Object.assign({}, state.settings, init.settings || {});
+    state.thumbs = init.thumbs || {};
+    state.appInfo = init.appInfo || { version: '1.0.0', buildDate: '2026-12-18', author: 'tonwtch', github: 'https://github.com/hokpeephokpeep/Bacode-beta' };
+
+    const creditBadge = qs('[data-role="brand-credit"]');
+    if (creditBadge) creditBadge.textContent = `${state.appInfo.author} · Built ${state.appInfo.buildDate}`;
+    const aboutTitle = qs('[data-role="about-title"]');
+    if (aboutTitle) aboutTitle.textContent = `Bacode Studio v${state.appInfo.version}`;
+    const aboutMeta = qs('[data-role="about-meta"]');
+    if (aboutMeta) aboutMeta.textContent = `By ${state.appInfo.author} · Built ${state.appInfo.buildDate}`;
+
+    applySettingsToUI();
+
+    // Populate symbology switcher
+    const sw = qs('[data-role="sym-switcher"]');
+    sw.innerHTML = state.symbologies
+      .map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`)
+      .join('');
+
+    renderCategoryPills();
+    renderGalleryCards();
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
