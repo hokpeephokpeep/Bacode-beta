@@ -129,6 +129,8 @@ pub struct BarcodeConfig {
     pub front_color: String,       // Hex "#000000"
     pub back_color: String,        // Hex "#FFFFFF"
     pub transparent_bg: bool,
+    #[serde(default = "default_workflow")]
+    pub output_workflow: String,   // "print" (CMYK/prepress) or "online" (RGB digital)
     #[serde(default = "default_true")]
     pub k100_overprint: bool,
 
@@ -155,6 +157,8 @@ pub struct BarcodeConfig {
     pub show_crop_marks: bool,
 
     // Notes
+    #[serde(default = "default_none")]
+    pub qr_logo: String,
     #[serde(default)]
     pub customer: String,
     #[serde(default)]
@@ -163,6 +167,12 @@ pub struct BarcodeConfig {
 
 fn default_true() -> bool {
     true
+}
+fn default_workflow() -> String {
+    "print".into()
+}
+fn default_none() -> String {
+    "none".into()
 }
 fn default_label_size() -> f64 {
     6.5
@@ -202,6 +212,7 @@ impl Default for BarcodeConfig {
             front_color: "#000000".into(),
             back_color: "#FFFFFF".into(),
             transparent_bg: false,
+            output_workflow: "print".into(),
             k100_overprint: true,
             top_label: String::new(),
             bottom_label: String::new(),
@@ -212,6 +223,7 @@ impl Default for BarcodeConfig {
             quiet_top_mm: 1.5,
             quiet_bottom_mm: 1.5,
             show_crop_marks: false,
+            qr_logo: "none".into(),
             customer: String::new(),
             comments: String::new(),
         }
@@ -250,6 +262,7 @@ pub struct BarcodeGeometry {
     pub crop_marks: Vec<(f64, f64, f64, f64)>, // (x1, y1, x2, y2)
     pub normalized_data: String,
     pub warning: Option<String>,
+    pub logo_box: Option<RectMm>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -266,6 +279,22 @@ pub struct RenderResponse {
     pub error: Option<String>,
     pub can_fix: bool,
     pub fixed_data: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrepressReport {
+    pub workflow: String,
+    pub format: String,
+    pub color_space: String,
+    pub overprint_fill: bool,
+    pub overprint_preserved: bool,
+    pub no_rich_black_bars: bool,
+    pub no_bar_strokes: bool,
+    pub quiet_zone_knockout: bool,
+    pub vector_geometry_preserved: bool,
+    pub prepress_verified: bool,
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -308,8 +337,10 @@ pub fn all_symbologies() -> Vec<SymbologyMeta> {
         mk("aztec", "Aztec code", "2D Codes", "0696-S509989", "", true, false, false, false, true, false, "Compact & full-range 2D bullseye matrix (ISO/IEC 24778)"),
         mk("bc412", "BC412", "1D Industrial", "0000000", "", false, false, false, false, false, false, "IBM / SEMI T1-95 semiconductor alphanumeric code (0-9, A-Z)"),
         mk("codabar", "Codabar", "1D Industrial", "A1234567890B", "", false, false, false, false, false, false, "Digits 0-9, -$:/.+ with A/B/C/D start & stop guards"),
+        mk("code-11", "Code-11", "1D Industrial", "12345-6789", "", false, false, false, false, false, false, "High-density telecom numeric code (0-9, '-') with Modulo-11 C/K checksum"),
         mk("code-128", "Code-128", "1D Industrial", "0696-S509989", "", false, false, false, true, false, false, "High-density ASCII barcode with automatic Set A/B/C switching"),
         mk("code-39", "Code-39", "1D Industrial", "BARCODE", "", false, false, false, false, false, false, "0-9, A-Z, space, and -.$/+% with * start/stop"),
+        mk("code-39-ascii", "Code-39 Full ASCII", "1D Industrial", "Code-39 Full", "", false, false, false, false, false, false, "Extended Code-39 supporting full 7-bit ASCII (0..127) via shift pairs"),
         mk("code-93", "Code-93", "1D Industrial", "0696-S655677", "", false, false, false, false, false, false, "Compact high-density alphanumeric with dual C/K check chars"),
         mk("datamatrix", "Data Matrix", "2D Codes", "0696-S509989", "", true, false, false, false, false, false, "ECC 200 high-density 2D matrix (ISO/IEC 16022)"),
         mk("databar-expanded", "DataBar Expanded", "GS1 DataBar", "(01)12345678901231", "", false, false, false, false, false, false, "GS1 Application Identifier string e.g. (01)12345678901231"),
@@ -327,13 +358,18 @@ pub fn all_symbologies() -> Vec<SymbologyMeta> {
         mk("interleaved-2of5", "Interleaved 2 of 5", "1D Industrial", "123456", "", false, false, false, false, false, false, "Even-length numeric digits encoded in bar/space pairs"),
         mk("isbn-13", "ISBN-13", "1D Retail", "978-1234567897", "51000", false, false, true, false, false, false, "Bookland EAN-13 (978/979 prefix) + optional 5-digit price add-on"),
         mk("itf-14", "ITF-14", "1D Industrial", "12345678901231", "", false, false, false, false, false, true, "14-digit outer carton GTIN with protective Bearer Bars"),
+        mk("japan-post", "Japan Post", "Postal", "1000001-1-1-1", "", false, true, false, false, false, false, "Japan Post 4-State customer barcode (0-9, A-Z, '-' with Modulo-19 check)"),
         mk("kix", "KIX Code", "Postal", "1234AB56", "", false, true, false, false, false, false, "Dutch PostNL 4-state customer index code (0-9, A-Z)"),
+        mk("micro-qr", "Micro QR Code", "2D Codes", "12345", "", true, false, false, false, true, false, "ISO/IEC 18004 compact M1-M4 QR code for space-constrained labels"),
+        mk("msi", "MSI / Plessey", "1D Industrial", "12345678", "", false, false, false, false, false, false, "Numeric inventory/shelf barcode (0-9) with Modulo-10 Luhn checksum"),
         mk("ndc", "National Drug Code", "1D Retail", "0000-0000-00", "", false, false, false, false, false, false, "10-digit US FDA National Drug Code encoded as US-Drug EAN-13 (03 prefix)"),
         mk("pdf-417", "PDF-417", "2D Codes", "0696-S509989", "", true, false, false, false, true, false, "Stacked multi-row 2D linear barcode (ISO/IEC 15438)"),
         mk("pharmacode", "Pharmacode", "1D Industrial", "123456", "", false, false, false, false, false, false, "Laetus Pharmaceutical Binary Code (integer 3 to 131070)"),
         mk("qr-code", "QR Code", "2D Codes", "https://example.com", "", true, false, false, false, true, false, "ISO/IEC 18004 2D matrix with Reed-Solomon L/M/Q/H error correction"),
         mk("qr-vcard", "QR Code with vCard", "2D Codes", "VCARD", "", true, false, false, false, true, false, "Structured vCard 3.0 digital business card QR Code"),
         mk("rm4scc", "Royal Mail (RM4SCC)", "Postal", "SW1A1AA", "", false, true, false, false, false, false, "UK Royal Mail 4-State Customer Code (0-9, A-Z with checksum)"),
+        mk("standard-2of5", "Standard 2 of 5", "1D Industrial", "12345678", "", false, false, false, false, false, false, "Industrial 2 of 5 numeric bars-only code (0-9) with optional Mod-10 check"),
+        mk("telepen", "Telepen", "1D Industrial", "Telepen123", "", false, false, false, false, false, false, "Full 7-bit ASCII (0..127) with even parity & Modulo-127 checksum"),
         mk("upc-a", "UPC-A", "1D Retail", "123456789012", "12345", false, false, true, false, false, false, "11 data digits + 1 Modulo-10 check digit (+ optional 2/5-digit add-on)"),
         mk("upc-e", "UPC-E", "1D Retail", "00123457", "", false, false, true, false, false, false, "Zero-suppressed compact retail UPC (6, 7, or 8 digits)"),
         mk("usps-onecode", "USPS OneCode", "Postal", "01234567094987654321", "", false, true, false, false, false, false, "USPS Intelligent Mail 65-bar 4-state barcode (20/25/29/31 digits)"),

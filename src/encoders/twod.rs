@@ -14,6 +14,7 @@ pub struct MatrixEncoded {
     pub quiet_modules: usize,
     pub normalized: String,
     pub warning: Option<String>,
+    pub logo_box_modules: Option<(usize, usize)>,
 }
 
 fn parse_ec_level(ec: &str) -> EcLevel {
@@ -138,14 +139,38 @@ pub fn encode_qr_variant(cfg: &BarcodeConfig) -> Result<MatrixEncoded, String> {
         }
     };
 
-    let qr = QrCode::with_error_correction_level(payload.as_bytes(), ec)
+    let has_logo = !cfg.qr_logo.trim().is_empty() && cfg.qr_logo != "none";
+    let effective_ec = if has_logo { EcLevel::H } else { ec };
+    let qr = QrCode::with_error_correction_level(payload.as_bytes(), effective_ec)
         .map_err(|e| format!("QR Code encoding error: {}", e))?;
     let w = qr.width();
     let colors = qr.to_colors();
-    let cells: Vec<bool> = colors
+    let mut cells: Vec<bool> = colors
         .into_iter()
         .map(|c| c == qrcode::Color::Dark)
         .collect();
+
+    let mut logo_box_modules = None;
+    let mut warning = None;
+    if has_logo {
+        let mut cut = ((w as f64) * 0.23).round() as usize;
+        if cut % 2 != w % 2 {
+            cut += 1;
+        }
+        cut = cut.clamp(5, w.saturating_sub(14));
+        let start = (w - cut) / 2;
+        for r in start..(start + cut) {
+            for c in start..(start + cut) {
+                cells[r * w + c] = false;
+            }
+        }
+        logo_box_modules = Some((start, cut));
+        if cfg.ec_level != "H" && cfg.symbology != "epc-qr" {
+            warning = Some("EC Level H (30%) for logo — test scan".into());
+        } else {
+            warning = Some("Center logo — test scan".into());
+        }
+    }
 
     Ok(MatrixEncoded {
         width: w,
@@ -155,19 +180,399 @@ pub fn encode_qr_variant(cfg: &BarcodeConfig) -> Result<MatrixEncoded, String> {
         default_module_mm: 0.65,
         quiet_modules: 4,
         normalized: payload,
-        warning: None,
+        warning,
+        logo_box_modules,
     })
 }
 
-fn gs1_fixed_ai_len(ai: &str) -> Option<usize> {
-    match ai {
-        "00" => Some(18),
-        "01" | "02" | "03" => Some(14),
-        "04" => Some(16),
-        "11" | "12" | "13" | "14" | "15" | "16" | "17" => Some(6),
-        "20" => Some(2),
+// ============================================================================
+// ISO/IEC 18004 MICRO QR CODE ENCODER (M1, M2, M3, M4)
+// ============================================================================
+
+fn qr_gf_mul(mut a: u8, mut b: u8) -> u8 {
+    let mut p = 0u8;
+    for _ in 0..8 {
+        if (b & 1) != 0 {
+            p ^= a;
+        }
+        let carry = (a & 0x80) != 0;
+        a <<= 1;
+        if carry {
+            a ^= 0x1D; // 0x11D & 0xFF
+        }
+        b >>= 1;
+    }
+    p
+}
+
+fn qr_rs_encode(data: &[u8], ec_count: usize) -> Vec<u8> {
+    let mut g = vec![0u8; ec_count + 1];
+    g[0] = 1;
+    let mut root = 1u8; // alpha^0
+    for deg in 0..ec_count {
+        for j in (1..=deg + 1).rev() {
+            g[j] ^= qr_gf_mul(g[j - 1], root);
+        }
+        root = qr_gf_mul(root, 2);
+    }
+
+    let mut reg = vec![0u8; ec_count];
+    for &d in data {
+        let fb = d ^ reg[0];
+        for j in 0..(ec_count - 1) {
+            reg[j] = reg[j + 1] ^ qr_gf_mul(fb, g[j + 1]);
+        }
+        reg[ec_count - 1] = qr_gf_mul(fb, g[ec_count]);
+    }
+    reg
+}
+
+fn mqr_alnum_val(b: u8) -> Option<u16> {
+    match b {
+        b'0'..=b'9' => Some((b - b'0') as u16),
+        b'A'..=b'Z' => Some((b - b'A' + 10) as u16),
+        b' ' => Some(36),
+        b'$' => Some(37),
+        b'%' => Some(38),
+        b'*' => Some(39),
+        b'+' => Some(40),
+        b'-' => Some(41),
+        b'.' => Some(42),
+        b'/' => Some(43),
+        b':' => Some(44),
         _ => None,
     }
+}
+
+#[derive(Clone, Copy)]
+struct MicroQrSpec {
+    symbol_id: u8,
+    version: u8, // 1..=4
+    size: usize, // 11, 13, 15, 17
+    data_bits: usize,
+    ec_cw: usize,
+    ec_name: &'static str,
+}
+
+const MICRO_QR_SPECS: [MicroQrSpec; 8] = [
+    MicroQrSpec { symbol_id: 0, version: 1, size: 11, data_bits: 20, ec_cw: 2, ec_name: "Detection" },
+    MicroQrSpec { symbol_id: 1, version: 2, size: 13, data_bits: 40, ec_cw: 5, ec_name: "L" },
+    MicroQrSpec { symbol_id: 2, version: 2, size: 13, data_bits: 32, ec_cw: 6, ec_name: "M" },
+    MicroQrSpec { symbol_id: 3, version: 3, size: 15, data_bits: 84, ec_cw: 6, ec_name: "L" },
+    MicroQrSpec { symbol_id: 4, version: 3, size: 15, data_bits: 68, ec_cw: 8, ec_name: "M" },
+    MicroQrSpec { symbol_id: 5, version: 4, size: 17, data_bits: 128, ec_cw: 8, ec_name: "L" },
+    MicroQrSpec { symbol_id: 6, version: 4, size: 17, data_bits: 112, ec_cw: 10, ec_name: "M" },
+    MicroQrSpec { symbol_id: 7, version: 4, size: 17, data_bits: 80, ec_cw: 14, ec_name: "Q" },
+];
+
+fn mqr_push_bits(bits: &mut Vec<u8>, val: u32, count: usize) {
+    for s in (0..count).rev() {
+        bits.push(((val >> s) & 1) as u8);
+    }
+}
+
+fn mqr_encode_data_bits(raw: &str, spec: MicroQrSpec) -> Option<(Vec<u8>, &'static str)> {
+    let bytes = raw.as_bytes();
+    let is_num = bytes.iter().all(|b| b.is_ascii_digit());
+    let is_alnum = bytes.iter().all(|&b| mqr_alnum_val(b).is_some());
+
+    // Choose most compact mode supported by this version
+    let mode: u8 = if is_num {
+        0 // Numeric
+    } else if is_alnum && spec.version >= 2 {
+        1 // Alphanumeric
+    } else if spec.version >= 3 {
+        2 // Byte
+    } else {
+        return None;
+    };
+
+    let mut bits = Vec::with_capacity(spec.data_bits);
+    let mode_bits = (spec.version - 1) as usize;
+    if mode_bits > 0 {
+        mqr_push_bits(&mut bits, mode as u32, mode_bits);
+    }
+
+    let cc_bits = match (spec.version, mode) {
+        (1, 0) => 3,
+        (2, 0) => 4,
+        (2, 1) => 3,
+        (3, 0) => 5,
+        (3, 1) => 4,
+        (3, 2) => 4,
+        (4, 0) => 6,
+        (4, 1) => 5,
+        (4, 2) => 5,
+        _ => return None,
+    };
+    if bytes.len() >= (1 << cc_bits) {
+        return None;
+    }
+    mqr_push_bits(&mut bits, bytes.len() as u32, cc_bits);
+
+    match mode {
+        0 => {
+            for chunk in bytes.chunks(3) {
+                let mut val = 0u32;
+                for &b in chunk {
+                    val = val * 10 + (b - b'0') as u32;
+                }
+                let bit_len = match chunk.len() {
+                    3 => 10,
+                    2 => 7,
+                    _ => 4,
+                };
+                mqr_push_bits(&mut bits, val, bit_len);
+            }
+        }
+        1 => {
+            for chunk in bytes.chunks(2) {
+                if chunk.len() == 2 {
+                    let v = mqr_alnum_val(chunk[0])? * 45 + mqr_alnum_val(chunk[1])?;
+                    mqr_push_bits(&mut bits, v as u32, 11);
+                } else {
+                    let v = mqr_alnum_val(chunk[0])?;
+                    mqr_push_bits(&mut bits, v as u32, 6);
+                }
+            }
+        }
+        _ => {
+            for &b in bytes {
+                mqr_push_bits(&mut bits, b as u32, 8);
+            }
+        }
+    }
+
+    if bits.len() > spec.data_bits {
+        return None;
+    }
+
+    // Terminator (3, 5, 7, or 9 zero bits, truncated to capacity)
+    let term_len = (spec.version as usize * 2 + 1).min(spec.data_bits - bits.len());
+    for _ in 0..term_len {
+        bits.push(0);
+    }
+
+    // Align to 8-bit boundary (or 4-bit end for M1/M3)
+    while bits.len() < spec.data_bits && bits.len() % 8 != 0 {
+        bits.push(0);
+    }
+
+    // Pad bytes 0xEC, 0x11
+    let mut pad_toggle = false;
+    while bits.len() + 8 <= spec.data_bits {
+        mqr_push_bits(&mut bits, if pad_toggle { 0x11 } else { 0xEC }, 8);
+        pad_toggle = !pad_toggle;
+    }
+    while bits.len() < spec.data_bits {
+        bits.push(0);
+    }
+
+    let mode_name = match mode {
+        0 => "Numeric",
+        1 => "Alphanumeric",
+        _ => "Byte (UTF-8)",
+    };
+    Some((bits, mode_name))
+}
+
+pub fn encode_micro_qr(raw: &str, ec_level: &str) -> Result<MatrixEncoded, String> {
+    if raw.is_empty() {
+        return Err("Micro QR Code data cannot be empty".into());
+    }
+
+    // Filter candidate specs matching requested EC level (or fallback to highest compatible)
+    let preferred_ec = match ec_level {
+        "L" => "L",
+        "Q" | "H" => "Q",
+        _ => "M",
+    };
+
+    let mut chosen: Option<(MicroQrSpec, Vec<u8>, &'static str)> = None;
+    // First try exact requested EC level (and M1 Detection if L and numeric <= 5)
+    for &spec in &MICRO_QR_SPECS {
+        let matches_ec = match preferred_ec {
+            "L" => spec.ec_name == "L" || spec.ec_name == "Detection",
+            "M" => spec.ec_name == "M",
+            "Q" => spec.ec_name == "Q",
+            _ => true,
+        };
+        if !matches_ec {
+            continue;
+        }
+        if let Some((bits, mode_name)) = mqr_encode_data_bits(raw, spec) {
+            chosen = Some((spec, bits, mode_name));
+            break;
+        }
+    }
+    // Fallback to any EC level if requested level couldn't fit (e.g. Q for M2/M3 or L for M4)
+    let mut warning = None;
+    if chosen.is_none() {
+        for &spec in &MICRO_QR_SPECS {
+            if let Some((bits, mode_name)) = mqr_encode_data_bits(raw, spec) {
+                chosen = Some((spec, bits, mode_name));
+                if ec_level == "H" || (preferred_ec == "Q" && spec.ec_name != "Q") {
+                    warning = Some(format!(
+                        "Micro QR M{} used EC level '{}' (requested '{}' exceeds capacity)",
+                        spec.version, spec.ec_name, ec_level
+                    ));
+                }
+                break;
+            }
+        }
+    } else if ec_level == "H" {
+        if let Some((spec, _, _)) = chosen {
+            warning = Some(format!(
+                "Micro QR supports up to EC level Q; encoded as M{} ({})",
+                spec.version, spec.ec_name
+            ));
+        }
+    }
+
+    let Some((spec, data_bits, mode_name)) = chosen else {
+        return Err(
+            "Input exceeds Micro QR Code maximum capacity (M4: up to 35 digits, 21 alphanumeric, or 15 bytes). Use standard QR Code instead."
+                .into(),
+        );
+    };
+
+    // Convert bits to codewords (note M1 & M3 have a 4-bit final data codeword)
+    let mut data_cw = Vec::new();
+    let mut i = 0;
+    while i < data_bits.len() {
+        let take = (data_bits.len() - i).min(8);
+        let mut val = 0u8;
+        for j in 0..take {
+            val = (val << 1) | data_bits[i + j];
+        }
+        data_cw.push(val);
+        i += take;
+    }
+
+    let ec_cw = qr_rs_encode(&data_cw, spec.ec_cw);
+
+    // Final bit stream: data_bits followed by ec_cw (8 bits each)
+    let mut stream: Vec<bool> = data_bits.iter().map(|&b| b != 0).collect();
+    for &b in &ec_cw {
+        for s in (0..8).rev() {
+            stream.push(((b >> s) & 1) != 0);
+        }
+    }
+
+    let n = spec.size;
+    let mut is_func = vec![false; n * n];
+    let mut base = vec![false; n * n];
+    let mut set_func = |x: usize, y: usize, dark: bool| {
+        if x < n && y < n {
+            is_func[y * n + x] = true;
+            base[y * n + x] = dark;
+        }
+    };
+
+    // 7x7 Finder pattern at (0,0) + 1-module separator
+    for y in 0..8 {
+        for x in 0..8 {
+            if x == 7 || y == 7 {
+                set_func(x, y, false);
+            } else {
+                let d = x == 0 || x == 6 || y == 0 || y == 6 || ((2..=4).contains(&x) && (2..=4).contains(&y));
+                set_func(x, y, d);
+            }
+        }
+    }
+    // Timing patterns at row 0 (x >= 8) and col 0 (y >= 8)
+    for k in 8..n {
+        set_func(k, 0, k % 2 == 0);
+        set_func(0, k, k % 2 == 0);
+    }
+    // Reserve format information cells
+    for y in 1..=8 {
+        is_func[y * n + 8] = true;
+    }
+    for x in 1..=7 {
+        is_func[8 * n + x] = true;
+    }
+
+    // Place data/EC bits in 2-column zig-zag strips from right (n-1) to left (1)
+    let mut bit_idx = 0usize;
+    let mut right = (n - 1) as isize;
+    let mut up = true;
+    while right >= 1 {
+        let rows: Vec<usize> = if up { (0..n).rev().collect() } else { (0..n).collect() };
+        for y in rows {
+            for dx in 0..=1 {
+                let x = (right - dx) as usize;
+                if !is_func[y * n + x] && bit_idx < stream.len() {
+                    base[y * n + x] = stream[bit_idx];
+                    bit_idx += 1;
+                }
+            }
+        }
+        up = !up;
+        right -= 2;
+    }
+
+    // Try all 4 Micro QR mask patterns and pick the best edge score
+    let mut best_grid = base.clone();
+    let mut best_score = isize::MIN;
+    for mask_id in 0..4u8 {
+        let mut grid = base.clone();
+        for y in 0..n {
+            for x in 0..n {
+                if !is_func[y * n + x] {
+                    let invert = match mask_id {
+                        0 => y % 2 == 0,
+                        1 => ((y / 2) + (x / 3)) % 2 == 0,
+                        2 => ((y * x) % 2 + (y * x) % 3) % 2 == 0,
+                        _ => (((y + x) % 2) + ((y * x) % 3)) % 2 == 0,
+                    };
+                    if invert {
+                        grid[y * n + x] = !grid[y * n + x];
+                    }
+                }
+            }
+        }
+
+        // Write 15-bit format info: BCH(15, 5) with gen 0x537, mask 0x4445
+        let fmt_data = ((spec.symbol_id as u32) << 2) | (mask_id as u32);
+        let mut rem = fmt_data << 10;
+        for b in (10..15).rev() {
+            if (rem >> b) & 1 != 0 {
+                rem ^= 0x537 << (b - 10);
+            }
+        }
+        let fmt = ((fmt_data << 10) | rem) ^ 0x4445;
+        for k in 0..8 {
+            let bit = ((fmt >> (14 - k)) & 1) != 0;
+            grid[(1 + k) * n + 8] = bit;
+        }
+        for k in 0..7 {
+            let bit = ((fmt >> (6 - k)) & 1) != 0;
+            grid[8 * n + (7 - k)] = bit;
+        }
+
+        // Micro QR edge evaluation (ISO/IEC 18004 Section 7.8.3.2)
+        let sum1 = (1..n).filter(|&y| grid[y * n + (n - 1)]).count() as isize;
+        let sum2 = (1..n).filter(|&x| grid[(n - 1) * n + x]).count() as isize;
+        let score = sum1.min(sum2) * 16 + sum1.max(sum2);
+        if score > best_score {
+            best_score = score;
+            best_grid = grid;
+        }
+    }
+
+    let _ = mode_name;
+    Ok(MatrixEncoded {
+        width: n,
+        height: n,
+        cells: best_grid,
+        module_aspect_y: 1.0,
+        default_module_mm: 0.75,
+        quiet_modules: 2,
+        normalized: raw.to_string(),
+        warning,
+        logo_box_modules: None,
+    })
 }
 
 pub fn encode_datamatrix_variant(raw: &str, gs1: bool) -> Result<MatrixEncoded, String> {
@@ -175,6 +580,7 @@ pub fn encode_datamatrix_variant(raw: &str, gs1: bool) -> Result<MatrixEncoded, 
         return Err("Data Matrix payload cannot be empty".into());
     }
 
+    let mut warning = None;
     let (dm, norm) = if gs1 {
         let trimmed = raw.trim();
         let mut gs1_bytes: Vec<u8> = Vec::new();
@@ -187,13 +593,13 @@ pub fn encode_datamatrix_variant(raw: &str, gs1: bool) -> Result<MatrixEncoded, 
                 };
                 let ai = ai.trim();
                 let val = val.trim();
-                if ai.len() < 2 || ai.len() > 4 || !ai.chars().all(|c| c.is_ascii_digit()) {
-                    return Err(format!("Invalid GS1 AI '({})'", ai));
+                if let Some(w) = super::validate_gs1_ai(ai, val)? {
+                    warning = Some(w);
                 }
                 gs1_bytes.extend_from_slice(ai.as_bytes());
                 gs1_bytes.extend_from_slice(val.as_bytes());
                 hri.push_str(&format!("({}){}", ai, val));
-                if idx + 1 < parts.len() && gs1_fixed_ai_len(ai).is_none() {
+                if idx + 1 < parts.len() && super::gs1_fixed_ai_len(ai).is_none() {
                     gs1_bytes.push(0x1D); // ASCII GS separator
                 }
             }
@@ -223,7 +629,8 @@ pub fn encode_datamatrix_variant(raw: &str, gs1: bool) -> Result<MatrixEncoded, 
         default_module_mm: 0.75,
         quiet_modules: 2,
         normalized: norm,
-        warning: None,
+        warning,
+        logo_box_modules: None,
     })
 }
 
@@ -549,6 +956,7 @@ pub fn encode_aztec(raw: &str, ec_level: &str) -> Result<MatrixEncoded, String> 
         quiet_modules: 2,
         normalized: raw.to_string(),
         warning: None,
+        logo_box_modules: None,
     })
 }
 
@@ -770,6 +1178,7 @@ pub fn encode_pdf417(raw: &str, ec_str: &str) -> Result<MatrixEncoded, String> {
         quiet_modules: 2,
         normalized: raw.to_string(),
         warning: None,
+        logo_box_modules: None,
     })
 }
 

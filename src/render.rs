@@ -1,6 +1,14 @@
-use crate::models::{BarcodeConfig, BarcodeGeometry};
+use crate::models::{BarcodeConfig, BarcodeGeometry, PrepressReport};
 use crate::winfont::{extract_text_outlines_mm, rasterize_outlines_rgba, resolve_font_face, OutlineCmd};
 use std::fmt::Write as _;
+
+pub fn is_online_workflow(cfg: &BarcodeConfig) -> bool {
+    cfg.output_workflow.eq_ignore_ascii_case("online")
+}
+
+fn rel_luminance(rgb: [u8; 3]) -> f64 {
+    (0.2126 * rgb[0] as f64 + 0.7152 * rgb[1] as f64 + 0.0722 * rgb[2] as f64) / 255.0
+}
 
 pub fn parse_hex_color(hex: &str, fallback: [u8; 3]) -> [u8; 3] {
     let s = hex.trim().trim_start_matches('#');
@@ -31,6 +39,79 @@ fn xml_escape(s: &str) -> String {
     out
 }
 
+fn parse_svg_viewbox_and_inner(raw: &str) -> Option<(String, String)> {
+    let svg_start = raw.find("<svg")?;
+    let tag_end_rel = raw[svg_start..].find('>')?;
+    let open_tag = &raw[svg_start..svg_start + tag_end_rel + 1];
+    let inner_start = svg_start + tag_end_rel + 1;
+    let close_pos = raw.rfind("</svg>")?;
+    if close_pos < inner_start {
+        return None;
+    }
+    let inner = raw[inner_start..close_pos].trim().to_string();
+
+    let mut view_box = "0 0 24 24".to_string();
+    if let Some(vb_idx) = open_tag.find("viewBox=") {
+        let after = &open_tag[vb_idx + 8..];
+        let quote = after.chars().next();
+        if let Some(q) = quote.filter(|&c| c == '"' || c == '\'') {
+            if let Some(end_q) = after[1..].find(q) {
+                view_box = after[1..1 + end_q].to_string();
+            }
+        }
+    }
+    Some((view_box, inner))
+}
+
+fn load_brand_logo_svg(brand: &str) -> Option<(String, String)> {
+    if brand.is_empty()
+        || brand == "none"
+        || !brand.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return None;
+    }
+
+    // 1. Prefer external .svg file in <exe_dir>/assets/logos/ or ./assets/logos/ so users can edit icons live
+    let rel = format!("assets/logos/{}.svg", brand);
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(dir) = exe_path.parent() {
+            let candidate = dir.join(&rel);
+            if let Ok(txt) = std::fs::read_to_string(candidate) {
+                if let Some(parsed) = parse_svg_viewbox_and_inner(&txt) {
+                    return Some(parsed);
+                }
+            }
+        }
+    }
+    if let Ok(txt) = std::fs::read_to_string(&rel) {
+        if let Some(parsed) = parse_svg_viewbox_and_inner(&txt) {
+            return Some(parsed);
+        }
+    }
+
+    // 2. Fallback to embedded assets/logos/*.svg
+    let embedded = match brand {
+        "facebook" => Some(include_str!("../assets/logos/facebook.svg")),
+        "instagram" => Some(include_str!("../assets/logos/instagram.svg")),
+        "line" => Some(include_str!("../assets/logos/line.svg")),
+        "tiktok" => Some(include_str!("../assets/logos/tiktok.svg")),
+        "youtube" => Some(include_str!("../assets/logos/youtube.svg")),
+        "x" => Some(include_str!("../assets/logos/x.svg")),
+        "linkedin" => Some(include_str!("../assets/logos/linkedin.svg")),
+        "whatsapp" => Some(include_str!("../assets/logos/whatsapp.svg")),
+        "telegram" => Some(include_str!("../assets/logos/telegram.svg")),
+        "threads" => Some(include_str!("../assets/logos/threads.svg")),
+        "wechat" => Some(include_str!("../assets/logos/wechat.svg")),
+        "github" => Some(include_str!("../assets/logos/github.svg")),
+        "spotify" => Some(include_str!("../assets/logos/spotify.svg")),
+        "google" => Some(include_str!("../assets/logos/google.svg")),
+        "google-maps" => Some(include_str!("../assets/logos/google-maps.svg")),
+        "promptpay" => Some(include_str!("../assets/logos/promptpay.svg")),
+        _ => None,
+    }?;
+    parse_svg_viewbox_and_inner(embedded)
+}
+
 pub fn render_svg(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
     let mut svg = String::with_capacity(geom.bars.len() * 34 + 640);
     let _ = write!(
@@ -39,15 +120,19 @@ pub fn render_svg(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
         geom.width_mm, geom.height_mm, geom.width_mm, geom.height_mm
     );
 
+    svg.push_str(r#"<g id="barcode-artwork">"#);
+
     if !cfg.transparent_bg {
         let _ = write!(
             svg,
-            r#"<rect x="0" y="0" width="{:.4}" height="{:.4}" fill="{}"/>"#,
+            r#"<rect id="barcode-background" x="0" y="0" width="{:.4}" height="{:.4}" fill="{}"/>"#,
             geom.width_mm,
             geom.height_mm,
             xml_escape(&cfg.back_color)
         );
     }
+
+    svg.push_str(r#"<g id="barcode-symbol">"#);
 
     if !geom.bars.is_empty() {
         svg.push_str(r#"<path fill=""#);
@@ -130,7 +215,23 @@ pub fn render_svg(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
         }
     }
 
-    svg.push_str("</svg>");
+    svg.push_str("</g>");
+    if let Some(ref b) = geom.logo_box {
+        if let Some((vb, inner)) = load_brand_logo_svg(&cfg.qr_logo) {
+            let pad = (b.w * 0.12).min(b.h * 0.12);
+            let ix = b.x + pad;
+            let iy = b.y + pad;
+            let iw = (b.w - 2.0 * pad).max(0.5);
+            let ih = (b.h - 2.0 * pad).max(0.5);
+            let rx = (b.w * 0.18).max(0.4);
+            let _ = write!(
+                svg,
+                r##"<g id="barcode-logo"><rect x="{:.4}" y="{:.4}" width="{:.4}" height="{:.4}" rx="{:.4}" fill="#FFFFFF"/><svg x="{:.4}" y="{:.4}" width="{:.4}" height="{:.4}" viewBox="{}" shape-rendering="geometricPrecision">{}</svg></g>"##,
+                b.x, b.y, b.w, b.h, rx, ix, iy, iw, ih, xml_escape(&vb), inner
+            );
+        }
+    }
+    svg.push_str("</g></svg>");
     svg
 }
 
@@ -272,7 +373,9 @@ pub fn render_png(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> Result<Vec<u8>
     let bg = parse_hex_color(&cfg.back_color, [255, 255, 255]);
     let fg_is_gray = fg[0] == fg[1] && fg[1] == fg[2];
     let bg_is_gray = bg[0] == bg[1] && bg[1] == bg[2];
-    let use_grayscale = cfg.k100_overprint || (fg_is_gray && (cfg.transparent_bg || bg_is_gray));
+    // Online RGB workflow always exports RGB/RGBA; Print workflow uses Grayscale for K100/gray assets
+    let use_grayscale = !is_online_workflow(cfg)
+        && (cfg.k100_overprint || (fg_is_gray && (cfg.transparent_bg || bg_is_gray)));
 
     let mut out = Vec::new();
     {
@@ -360,35 +463,57 @@ pub fn render_eps(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
     let fg = parse_hex_color(&cfg.front_color, [0, 0, 0]);
     let bg = parse_hex_color(&cfg.back_color, [255, 255, 255]);
 
+    let online = is_online_workflow(cfg);
     let mut eps = String::with_capacity(geom.bars.len() * 40 + 512);
     let _ = writeln!(eps, "%!PS-Adobe-3.0 EPSF-3.0");
     let _ = writeln!(eps, "%%Creator: Bacode Studio (Rust)");
     let _ = writeln!(eps, "%%Title: ({})", ps_escape(&geom.normalized_data));
     let _ = writeln!(eps, "%%BoundingBox: 0 0 {} {}", w_pt.ceil() as i32, h_pt.ceil() as i32);
     let _ = writeln!(eps, "%%HiResBoundingBox: 0.0000 0.0000 {:.4} {:.4}", w_pt, h_pt);
-    if cfg.k100_overprint {
+    if !online && cfg.k100_overprint {
         let _ = writeln!(eps, "%%DocumentProcessColors: Black");
     }
     let _ = writeln!(eps, "%%EndComments");
 
-    if !cfg.transparent_bg {
-        let (bc, bm, by, bk) = rgb_to_cmyk(bg);
+    if online {
+        if !cfg.transparent_bg {
+            let _ = writeln!(
+                eps,
+                "{:.4} {:.4} {:.4} setrgbcolor 0 0 {:.4} {:.4} rectfill",
+                bg[0] as f64 / 255.0,
+                bg[1] as f64 / 255.0,
+                bg[2] as f64 / 255.0,
+                w_pt,
+                h_pt
+            );
+        }
         let _ = writeln!(
             eps,
-            "false setoverprint {:.4} {:.4} {:.4} {:.4} setcmykcolor 0 0 {:.4} {:.4} rectfill",
-            bc, bm, by, bk, w_pt, h_pt
+            "{:.4} {:.4} {:.4} setrgbcolor",
+            fg[0] as f64 / 255.0,
+            fg[1] as f64 / 255.0,
+            fg[2] as f64 / 255.0
         );
-    }
-
-    let (fc, fm, fy, fk) = if cfg.k100_overprint {
-        (0.0, 0.0, 0.0, 1.0)
     } else {
-        rgb_to_cmyk(fg)
-    };
-    if cfg.k100_overprint {
-        let _ = writeln!(eps, "true setoverprint");
+        if !cfg.transparent_bg {
+            let (bc, bm, by, bk) = rgb_to_cmyk(bg);
+            let _ = writeln!(
+                eps,
+                "false setoverprint {:.4} {:.4} {:.4} {:.4} setcmykcolor 0 0 {:.4} {:.4} rectfill",
+                bc, bm, by, bk, w_pt, h_pt
+            );
+        }
+
+        let (fc, fm, fy, fk) = if cfg.k100_overprint {
+            (0.0, 0.0, 0.0, 1.0)
+        } else {
+            rgb_to_cmyk(fg)
+        };
+        if cfg.k100_overprint {
+            let _ = writeln!(eps, "true setoverprint");
+        }
+        let _ = writeln!(eps, "{:.4} {:.4} {:.4} {:.4} setcmykcolor", fc, fm, fy, fk);
     }
-    let _ = writeln!(eps, "{:.4} {:.4} {:.4} {:.4} setcmykcolor", fc, fm, fy, fk);
 
     for b in &geom.bars {
         let x = b.x * mm_to_pt;
@@ -477,28 +602,48 @@ pub fn render_pdf(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> Vec<u8> {
     let fg = parse_hex_color(&cfg.front_color, [0, 0, 0]);
     let bg = parse_hex_color(&cfg.back_color, [255, 255, 255]);
 
+    let online = is_online_workflow(cfg);
     let mut stream = String::with_capacity(geom.bars.len() * 36 + 512);
-    if !cfg.transparent_bg {
-        let (bc, bm, by, bk) = rgb_to_cmyk(bg);
+    if online {
+        if !cfg.transparent_bg {
+            let _ = writeln!(
+                stream,
+                "{:.4} {:.4} {:.4} rg 0 0 {:.4} {:.4} re f",
+                bg[0] as f64 / 255.0,
+                bg[1] as f64 / 255.0,
+                bg[2] as f64 / 255.0,
+                w_pt,
+                h_pt
+            );
+        }
         let _ = writeln!(
             stream,
-            "{:.4} {:.4} {:.4} {:.4} k 0 0 {:.4} {:.4} re f",
-            bc, bm, by, bk, w_pt, h_pt
+            "{:.4} {:.4} {:.4} rg",
+            fg[0] as f64 / 255.0,
+            fg[1] as f64 / 255.0,
+            fg[2] as f64 / 255.0
         );
-    }
-    let (fc, fm, fy, fk) = if cfg.k100_overprint {
-        (0.0, 0.0, 0.0, 1.0)
     } else {
-        rgb_to_cmyk(fg)
-    };
-    if cfg.k100_overprint {
-        let _ = writeln!(stream, "/GSop gs");
+        // Opaque knockout background panel (drawn before overprint /GSop)
+        if !cfg.transparent_bg {
+            let (bc, bm, by, bk) = rgb_to_cmyk(bg);
+            let _ = writeln!(
+                stream,
+                "{:.4} {:.4} {:.4} {:.4} k 0 0 {:.4} {:.4} re f",
+                bc, bm, by, bk, w_pt, h_pt
+            );
+        }
+        let (fc, fm, fy, fk) = if cfg.k100_overprint {
+            (0.0, 0.0, 0.0, 1.0)
+        } else {
+            rgb_to_cmyk(fg)
+        };
+        if cfg.k100_overprint {
+            let _ = writeln!(stream, "/GSop gs");
+        }
+        // Fill-only CMYK on barcode bars (no stroke operator on bars)
+        let _ = writeln!(stream, "{:.4} {:.4} {:.4} {:.4} k", fc, fm, fy, fk);
     }
-    let _ = writeln!(
-        stream,
-        "{:.4} {:.4} {:.4} {:.4} k {:.4} {:.4} {:.4} {:.4} K",
-        fc, fm, fy, fk, fc, fm, fy, fk
-    );
 
     for b in &geom.bars {
         let x = b.x * mm_to_pt;
@@ -507,7 +652,22 @@ pub fn render_pdf(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> Vec<u8> {
     }
 
     if !geom.crop_marks.is_empty() {
-        let _ = writeln!(stream, "0.35 w");
+        if online {
+            let _ = writeln!(
+                stream,
+                "{:.4} {:.4} {:.4} RG 0.35 w",
+                fg[0] as f64 / 255.0,
+                fg[1] as f64 / 255.0,
+                fg[2] as f64 / 255.0
+            );
+        } else {
+            let (fc, fm, fy, fk) = if cfg.k100_overprint {
+                (0.0, 0.0, 0.0, 1.0)
+            } else {
+                rgb_to_cmyk(fg)
+            };
+            let _ = writeln!(stream, "{:.4} {:.4} {:.4} {:.4} K 0.35 w", fc, fm, fy, fk);
+        }
         for &(x1, y1, x2, y2) in &geom.crop_marks {
             let _ = writeln!(
                 stream,
@@ -635,4 +795,191 @@ pub fn render_pdf(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> Vec<u8> {
         .as_bytes(),
     );
     pdf
+}
+
+/// Inspects export properties against prepress and color-workflow requirements.
+pub fn inspect_export(geom: &BarcodeGeometry, cfg: &BarcodeConfig, format: &str) -> PrepressReport {
+    let fmt = format.to_lowercase();
+    let online = is_online_workflow(cfg);
+    let fg = parse_hex_color(&cfg.front_color, [0, 0, 0]);
+    let bg = parse_hex_color(&cfg.back_color, [255, 255, 255]);
+    let fg_is_gray = fg[0] == fg[1] && fg[1] == fg[2];
+    let bg_is_gray = bg[0] == bg[1] && bg[1] == bg[2];
+    let bg_lum = rel_luminance(bg);
+    let fg_lum = rel_luminance(fg);
+    let is_light_bg = bg_lum >= 0.80;
+
+    let is_vector_prepress = matches!(fmt.as_str(), "pdf" | "eps");
+    let is_vector = matches!(fmt.as_str(), "pdf" | "eps" | "svg");
+
+    let color_space = if online {
+        "RGB (sRGB)".to_string()
+    } else if is_vector_prepress {
+        if cfg.k100_overprint {
+            "CMYK (0/0/0/100 K100)".to_string()
+        } else {
+            "CMYK".to_string()
+        }
+    } else if fmt == "png" && (cfg.k100_overprint || (fg_is_gray && (cfg.transparent_bg || bg_is_gray))) {
+        "Grayscale (no CMYK/overprint)".to_string()
+    } else {
+        "RGB (sRGB - no CMYK/overprint)".to_string()
+    };
+
+    let overprint_fill = !online && cfg.k100_overprint;
+    let overprint_preserved = overprint_fill && is_vector_prepress;
+    let no_rich_black_bars = !online && cfg.k100_overprint && is_vector_prepress;
+    let quiet_zone_knockout = !cfg.transparent_bg && is_light_bg;
+    let vector_geometry_preserved = is_vector && geom.width_mm > 0.0 && geom.height_mm > 0.0;
+
+    let mut warnings = Vec::new();
+    if !online && !is_vector_prepress {
+        warnings.push(format!(
+            "{} does not preserve CMYK separations or PDF overprint; export PDF for prepress print output.",
+            fmt.to_uppercase()
+        ));
+    }
+    if online && cfg.k100_overprint {
+        warnings.push(
+            "Online RGB workflow active: print K100 overprint settings do not apply to this RGB asset.".into(),
+        );
+    }
+    if cfg.transparent_bg {
+        if !online && cfg.k100_overprint {
+            warnings.push(
+                "Transparent background with K100 overprint: ensure a compliant light substrate beneath the quiet zone or use an opaque white knockout panel.".into(),
+            );
+        } else {
+            warnings.push(
+                "Transparent background: caller/layout is responsible for providing a high-contrast light background behind the quiet zone.".into(),
+            );
+        }
+    } else {
+        if !is_light_bg {
+            warnings.push(
+                "Non-white or dark background may reduce scanner readability in the quiet zone.".into(),
+            );
+        }
+        let contrast = (bg_lum + 0.05) / (fg_lum + 0.05);
+        if contrast < 4.5 {
+            warnings.push(format!(
+                "Low foreground/background contrast ({:.1}:1); dark bars on a light background are recommended.",
+                contrast
+            ));
+        }
+    }
+
+    let prepress_verified = !online
+        && is_vector_prepress
+        && cfg.k100_overprint
+        && quiet_zone_knockout
+        && vector_geometry_preserved;
+
+    PrepressReport {
+        workflow: if online { "online".into() } else { "print".into() },
+        format: fmt,
+        color_space,
+        overprint_fill,
+        overprint_preserved,
+        no_rich_black_bars,
+        no_bar_strokes: true,
+        quiet_zone_knockout,
+        vector_geometry_preserved,
+        prepress_verified,
+        warnings,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encoders::build_geometry;
+
+    #[test]
+    fn print_pdf_preserves_k100_overprint_knockout_and_no_bar_stroke() {
+        let cfg = BarcodeConfig::default(); // print, k100_overprint=true, transparent_bg=false
+        let geom = build_geometry(&cfg).unwrap();
+        let pdf_bytes = render_pdf(&geom, &cfg);
+        let pdf_str = String::from_utf8_lossy(&pdf_bytes);
+
+        assert!(pdf_str.contains("/GSop << /Type /ExtGState /OP true /op true /OPM 1 >>"));
+        assert!(pdf_str.contains("/GSop gs\n0.0000 0.0000 0.0000 1.0000 k\n"));
+        // Opaque white knockout drawn before /GSop
+        let bg_pos = pdf_str.find("0.0000 0.0000 0.0000 0.0000 k").unwrap();
+        let gs_pos = pdf_str.find("/GSop gs").unwrap();
+        assert!(bg_pos < gs_pos);
+        // No stroke color 'K' when crop marks are off
+        assert!(!pdf_str.contains(" K"));
+
+        let rep = inspect_export(&geom, &cfg, "pdf");
+        assert!(rep.prepress_verified);
+        assert!(rep.overprint_preserved);
+        assert!(rep.quiet_zone_knockout);
+        assert!(rep.warnings.is_empty());
+    }
+
+    #[test]
+    fn print_svg_and_transparent_report_limitations() {
+        let mut cfg = BarcodeConfig::default();
+        cfg.transparent_bg = true;
+        let geom = build_geometry(&cfg).unwrap();
+
+        let svg_rep = inspect_export(&geom, &cfg, "svg");
+        assert!(!svg_rep.prepress_verified);
+        assert!(!svg_rep.overprint_preserved);
+        assert!(svg_rep.warnings.len() >= 2);
+
+        let pdf_rep = inspect_export(&geom, &cfg, "pdf");
+        assert!(!pdf_rep.prepress_verified);
+        assert!(!pdf_rep.quiet_zone_knockout);
+        assert!(!pdf_rep.warnings.is_empty());
+    }
+
+    #[test]
+    fn online_rgb_workflow_uses_rgb_and_no_overprint() {
+        let mut cfg = BarcodeConfig::default();
+        cfg.output_workflow = "online".into();
+        let geom = build_geometry(&cfg).unwrap();
+
+        let pdf_bytes = render_pdf(&geom, &cfg);
+        let pdf_str = String::from_utf8_lossy(&pdf_bytes);
+        assert!(!pdf_str.contains("/GSop gs"));
+        assert!(pdf_str.contains("0.0000 0.0000 0.0000 rg"));
+
+        let eps = render_eps(&geom, &cfg);
+        assert!(!eps.contains("setoverprint"));
+        assert!(eps.contains("setrgbcolor"));
+
+        let rep = inspect_export(&geom, &cfg, "png");
+        assert_eq!(rep.workflow, "online");
+        assert_eq!(rep.color_space, "RGB (sRGB)");
+        assert!(!rep.overprint_fill);
+        assert!(!rep.prepress_verified);
+    }
+
+    #[test]
+    fn svg_groups_background_and_symbol_by_default() {
+        let cfg = BarcodeConfig::default();
+        let geom = build_geometry(&cfg).unwrap();
+        let svg = render_svg(&geom, &cfg);
+        assert!(svg.contains(r#"<g id="barcode-artwork">"#));
+        assert!(svg.contains(r#"<rect id="barcode-background""#));
+        assert!(svg.contains(r#"<g id="barcode-symbol">"#));
+        assert!(svg.ends_with("</g></g></svg>"));
+    }
+
+    #[test]
+    fn qr_center_brand_logo_renders_pantone_svg_and_ec_h() {
+        let mut cfg = BarcodeConfig::default();
+        cfg.symbology = "qr-code".into();
+        cfg.data = "https://line.me/R/ti/p/@demo".into();
+        cfg.ec_level = "M".into();
+        cfg.qr_logo = "line".into();
+        let geom = build_geometry(&cfg).unwrap();
+        assert!(geom.logo_box.is_some());
+        assert!(geom.warning.as_deref().unwrap_or("").contains("Level H"));
+        let svg = render_svg(&geom, &cfg);
+        assert!(svg.contains(r#"<g id="barcode-logo">"#));
+        assert!(svg.contains("#06C755"));
+    }
 }

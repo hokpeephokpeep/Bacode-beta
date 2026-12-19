@@ -1,0 +1,76 @@
+## Product context: desktop design-asset generator
+
+This is a desktop application for generating barcode artwork as reusable design elements. Users place the generated artwork into print layouts or online designs.
+
+This is not an inventory, stock-control, warehouse, or point-of-sale application. Do not build inventory-management features unless explicitly requested.
+
+Before implementation, inspect the existing project and identify its desktop framework and supported platforms. Do not assume Windows, macOS, or Linux, and do not replace the existing framework without approval.
+
+## Separate output workflows
+
+The application must provide distinct workflows for:
+
+1. Print artwork: CMYK, prepress-oriented output.
+2. Online artwork: RGB output for digital use.
+
+Do not silently convert between these workflows. Make the selected output mode visible to the user and document the color-space behavior of each export format.
+
+### Print / prepress output
+
+For the print workflow, provide an explicit option or preset for barcode bars using:
+
+- CMYK process black: C=0, M=0, Y=0, K=100.
+- Overprint Fill enabled on the black barcode bars.
+- No rich black for barcode bars unless the user explicitly requests it.
+- No stroke on the barcode bars unless a tested use case requires one.
+- Vector output where possible, preferably PDF with the CMYK color values and overprint attributes preserved.
+
+The print export must not claim that overprint is preserved in a format that cannot reliably represent it. In particular, do not assume that SVG or PNG preserves CMYK separations or PDF overprint settings. If a format cannot preserve these properties, explain the limitation and offer a suitable alternative, such as a properly generated PDF.
+
+Preserve the barcode geometry, quiet zone, and intended physical size. Do not non-uniformly scale, distort, skew, or resample vector barcode artwork.
+
+### Quiet zone and background handling
+
+The quiet zone must remain free of interfering artwork and follow the requirements of the selected symbology.
+
+If artwork beneath the barcode may show through the quiet zone, provide a clear choice between:
+- A transparent barcode asset, where the user is responsible for providing a compliant background; or
+- An opaque white knockout panel that protects the quiet zone.
+
+Do not use a white object set to overprint as a substitute for a knockout panel. Do not assume that black bars set to overprint will remain readable over arbitrary colored or image backgrounds. Show a warning when the barcode is placed on, or exported with, an unsuitable background.
+
+The K100-overprint preset is intended for an appropriate print context and must not be presented as universally suitable for every substrate, background, or print workflow. Make the setting inspectable and configurable.
+
+### Online / RGB output
+
+For online artwork:
+- Use an RGB color workflow.
+- Support appropriate raster or vector formats only when the selected encoder and renderer can produce them reliably.
+- Do not label RGB output as CMYK or imply that it retains print overprint attributes.
+- Keep barcode contrast and quiet-zone requirements intact.
+
+## Prepress verification
+
+For print exports, provide a way to verify or inspect, where technically feasible:
+- The barcode bars are C=0, M=0, Y=0, K=100.
+- Overprint Fill is enabled on the intended black elements.
+- No unintended rich-black objects or strokes were introduced.
+- The quiet zone is preserved and is not obscured by underlying artwork.
+- The exported PDF retains the intended vector geometry and physical dimensions.
+
+If the application cannot verify one of these properties, state that limitation clearly instead of reporting the file as prepress-verified.
+
+## Print and online export acceptance criteria
+
+A print export is complete only when the application has:
+1. Preserved the intended barcode data and symbology.
+2. Preserved required barcode geometry and quiet zones.
+3. Applied the selected CMYK/overprint settings in a format that supports them.
+4. Clearly identified any unsupported prepress property.
+5. Avoided silent color conversion, scaling, or data changes.
+
+An online export is complete only when the application has:
+1. Preserved the intended barcode data and symbology.
+2. Used the selected RGB color workflow.
+3. Preserved the required contrast and quiet zone.
+4. Clearly identified that print-specific overprint settings do not apply to the exported asset.

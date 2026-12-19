@@ -137,18 +137,21 @@
   }
 
   .brand-mark {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: var(--accent);
-    color: #fff;
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
 
-  [data-theme="dark"] .brand-mark {
-    color: #082F49;
+  .brand-mark svg {
+    width: 100%;
+    height: 100%;
+    display: block;
   }
 
   .brand-credit {
@@ -297,6 +300,28 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+  }
+
+  .gallery-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 24px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-panel);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .gallery-footer-credit {
+    cursor: default;
+    font-weight: 500;
+  }
+
+  .gallery-footer-date {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
   }
 
   .gallery-controls {
@@ -505,6 +530,43 @@
     color: #fff;
   }
 
+  .card-heart {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: none;
+    background: rgba(15, 23, 42, 0.06);
+    color: var(--text-muted);
+    cursor: pointer;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    transition: all 140ms ease;
+    z-index: 2;
+  }
+
+  .card-heart svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .sym-card:hover .card-heart {
+    display: inline-flex;
+  }
+
+  .card-heart:hover {
+    background: rgba(239, 68, 68, 0.14);
+    color: #ef4444;
+  }
+
+  .card-heart.loved {
+    color: #ef4444;
+    background: rgba(239, 68, 68, 0.12);
+  }
+
   /* ===================== EDITOR VIEW ===================== */
   #editor-view {
     flex: 1;
@@ -657,10 +719,13 @@
   .telemetry {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow: hidden;
     gap: 8px;
     font-family: var(--font-mono);
     font-size: 11.5px;
+    white-space: nowrap;
   }
 
   .status-pill {
@@ -669,9 +734,12 @@
     font-weight: 600;
     padding: 2px 9px;
     border-radius: 999px;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+    display: inline-block;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
   }
 
   .status-ok {
@@ -770,20 +838,25 @@
   .inspector-body {
     flex: 1;
     overflow-y: auto;
-    padding: 16px;
+    scrollbar-width: none;
+    padding: 12px 14px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 12px;
+  }
+
+  .inspector-body::-webkit-scrollbar {
+    display: none;
   }
 
   .section {
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 8px;
   }
 
   .section + .section {
-    padding-top: 14px;
+    padding-top: 10px;
     border-top: 1px solid var(--border);
   }
 
@@ -854,8 +927,8 @@
   }
 
   .textarea {
-    height: 68px;
-    padding: 8px 10px;
+    height: 46px;
+    padding: 7px 10px;
     resize: vertical;
   }
 
@@ -1001,6 +1074,56 @@
     cursor: pointer;
   }
 
+  .seg-switch {
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    padding: 2.5px;
+    border-radius: 999px;
+    background: var(--accent);
+    min-width: 108px;
+    height: 26px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .seg-thumb {
+    position: absolute;
+    top: 2.5px;
+    left: 2.5px;
+    width: calc(50% - 2.5px);
+    height: calc(100% - 5px);
+    border-radius: 999px;
+    background: #FFFFFF;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    transition: transform 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .seg-switch[data-index="1"] .seg-thumb {
+    transform: translateX(100%);
+  }
+
+  .seg-opt {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 650;
+    padding: 0 7px;
+    color: rgba(255, 255, 255, 0.92);
+    transition: color 180ms ease;
+    white-space: nowrap;
+  }
+
+  [data-theme="dark"] .seg-opt {
+    color: #082F49;
+  }
+
+  .seg-opt.active {
+    color: #0284C7;
+  }
+
   .menu-item:hover {
     background: var(--bg-subtle);
   }
@@ -1042,6 +1165,127 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+  }
+
+  .confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.58);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+  }
+
+  .confirm-box {
+    width: 340px;
+    max-width: 90vw;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    padding: 22px 22px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    text-align: center;
+  }
+
+  .confirm-msg {
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--text-primary);
+    text-wrap: balance;
+  }
+
+  .confirm-actions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .settings-modal {
+    width: 660px;
+    max-width: 94vw;
+    overflow: visible;
+    max-height: none;
+  }
+
+  .settings-shell {
+    display: flex;
+    gap: 20px;
+    height: 250px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 0;
+  }
+
+  .settings-nav {
+    width: 182px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border-right: 1px solid var(--border);
+    padding-right: 14px;
+  }
+
+  .settings-tab {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    text-align: left;
+    padding: 9px 12px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 550;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 140ms ease;
+  }
+
+  .settings-tab:hover {
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+  }
+
+  .settings-tab.active {
+    background: var(--accent);
+    color: #FFFFFF;
+  }
+
+  [data-theme="dark"] .settings-tab.active {
+    color: #082F49;
+    font-weight: 650;
+  }
+
+  .settings-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+
+  .settings-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .settings-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .settings-footer-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
   .modal-title {
@@ -1178,14 +1422,9 @@
   <header class="topbar">
     <div class="topbar-left">
       <div class="brand">
-        <span class="brand-mark">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="17" height="17">
-            <path d="M3 5v14M7 5v14M11 5v14M16 5v14M20 5v14" stroke-width="2.1" stroke-linecap="round"/>
-          </svg>
-        </span>
+        <span class="brand-mark" data-role="brand-mark"></span>
         <span>Bacode Studio</span>
       </div>
-      <span class="brand-credit" data-role="brand-credit" data-i18n-tip="tip_brand_credit" data-tip="พัฒนาโดย tonwtch · คลิกเพื่อดูเครดิตและข้อมูลเวอร์ชัน">tonwtch</span>
       <div class="divider-v"></div>
       <button class="btn hidden" data-action="back-gallery" data-i18n-tip="tip_back_gallery" data-tip="กลับไปหน้ารวมบาร์โค้ดทั้งหมด (ปุ่ม Esc)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M19 12H5M12 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1194,16 +1433,31 @@
     </div>
 
     <div class="topbar-right">
-      <button class="btn btn-outline" data-action="new-preset" data-i18n-tip="tip_save_preset" data-tip="บันทึกบาร์โค้ดและการตั้งค่าปัจจุบันเก็บเป็นเทมเพลต (Preset) ไว้ใช้ซ้ำ">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
-        <span>Save Preset</span>
-      </button>
-      <button class="btn btn-icon btn-outline" data-action="toggle-theme" data-i18n-tip="tip_toggle_theme" data-tip="สลับโหมดสีสว่าง / โหมดมืด (Light / Dark Theme)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-      </button>
-      <button class="btn btn-icon btn-outline" data-action="open-settings" data-i18n-tip="tip_open_settings" data-tip="ตั้งค่าโปรแกรมโดยละเอียด (รูปแบบไฟล์ Drag & Drop และ Hotfolder)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
-      </button>
+      <div class="dropdown" data-role="main-menu-wrap">
+        <button class="btn btn-icon btn-outline" data-action="toggle-main-menu" aria-label="Menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        </button>
+        <div class="dropdown-menu hidden" data-role="main-menu" style="right:0;left:auto;min-width:225px;top:100%;margin-top:4px;">
+          <div class="menu-item" data-menu-row="theme" style="justify-content:space-between;cursor:pointer;">
+            <span data-i18n="menu_theme">Theme</span>
+            <div class="seg-switch" data-seg="theme" data-index="0">
+              <div class="seg-thumb"></div>
+              <span class="seg-opt" data-seg-opt="0" data-i18n="opt_light">Light</span>
+              <span class="seg-opt" data-seg-opt="1" data-i18n="opt_dark">Dark</span>
+            </div>
+          </div>
+          <div class="menu-item" data-menu-row="lang" style="justify-content:space-between;cursor:pointer;">
+            <span data-i18n="menu_lang">Language</span>
+            <div class="seg-switch" data-seg="lang" data-index="0">
+              <div class="seg-thumb"></div>
+              <span class="seg-opt" data-seg-opt="0">TH</span>
+              <span class="seg-opt" data-seg-opt="1">EN</span>
+            </div>
+          </div>
+          <button class="menu-item" data-menu-action="open-settings"><span data-i18n="menu_settings">Settings</span></button>
+          <button class="menu-item" data-menu-action="open-about"><span data-i18n="menu_about">About</span></button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -1211,7 +1465,7 @@
   <main id="gallery-view">
     <div class="gallery-controls">
       <div class="cat-pills" data-role="category-pills"></div>
-      <div class="search-wrap" data-i18n-tip="tip_gallery_search" data-tip="ค้นหาชนิดบาร์โค้ดจากชื่อหรือรหัส เช่น Code-128, EAN, QR (กด Ctrl+F)">
+      <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <input type="text" class="search-input" data-role="gallery-search" data-i18n-placeholder="ph_gallery_search" placeholder="Code-128, EAN-13, QR..." />
         <span class="kbd-hint">Ctrl+F</span>
@@ -1220,6 +1474,10 @@
     <div class="gallery-scroll">
       <div class="cards-grid" data-role="cards-grid"></div>
     </div>
+    <footer class="gallery-footer">
+      <span class="gallery-footer-credit" data-role="brand-credit">©tonwtch</span>
+      <span class="gallery-footer-date" data-role="footer-build-date"></span>
+    </footer>
   </main>
 
   <!-- ===================== STUDIO EDITOR VIEW ===================== -->
@@ -1231,37 +1489,37 @@
           <select class="sym-switcher" data-role="sym-switcher" data-i18n-tip="tip_sym_switcher" data-tip="เปลี่ยนมาตรฐานบาร์โค้ดทันที (ระบบจะจำโค้ดล่าสุดที่สร้างสำเร็จไว้ให้)"></select>
 
           <div class="dropdown">
-            <button class="btn btn-primary" data-action="toggle-export-menu" data-i18n-tip="tip_export" data-tip="บันทึกไฟล์บาร์โค้ดเป็น PNG, SVG, PDF หรือ EPS (Ctrl+S)">
+            <button class="btn btn-primary" data-action="toggle-export-menu">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
               <span>Export</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" style="width:13px;height:13px"><path d="m6 9 6 6 6-6"/></svg>
             </button>
             <div class="dropdown-menu hidden" data-role="export-menu">
-              <button class="menu-item" data-export="png" data-i18n-tip="tip_export_png" data-tip="ส่งออกรูปภาพ PNG ความละเอียดสูงตามค่า DPI ที่ตั้งไว้"><span>PNG High-Res Image</span><span class="sub" data-role="menu-dpi">300 DPI</span></button>
-              <button class="menu-item" data-export="svg" data-i18n-tip="tip_export_svg" data-tip="ส่งออกไฟล์เวกเตอร์ SVG คมชัดทุกขนาด หน่วยมิลลิเมตรแม่นยำ"><span>SVG Crisp Vector</span><span class="sub">mm exact</span></button>
-              <button class="menu-item" data-export="pdf" data-i18n-tip="tip_export_pdf" data-tip="ส่งออกเอกสาร PDF 1.4 เวกเตอร์สำหรับโรงพิมพ์และงานกราฟิก"><span>PDF Prepress Vector</span><span class="sub">PDF 1.4</span></button>
-              <button class="menu-item" data-export="eps" data-i18n-tip="tip_export_eps" data-tip="ส่งออกไฟล์ PostScript EPS สำหรับ Illustrator / CorelDRAW"><span>EPS PostScript Vector</span><span class="sub">EPSF-3.0</span></button>
+              <button class="menu-item" data-export="png"><span>PNG High-Res Image</span><span class="sub" data-role="menu-dpi">300 DPI</span></button>
+              <button class="menu-item" data-export="svg"><span>SVG Crisp Vector</span><span class="sub">mm exact</span></button>
+              <button class="menu-item" data-export="pdf"><span>PDF Prepress Vector</span><span class="sub">PDF 1.4</span></button>
+              <button class="menu-item" data-export="eps"><span>EPS PostScript Vector</span><span class="sub">EPSF-3.0</span></button>
             </div>
           </div>
 
-          <button class="btn btn-outline" data-action="copy-png" data-i18n-tip="tip_copy_png" data-tip="คัดลอกภาพบาร์โค้ด PNG ความละเอียดสูงลง Clipboard (กด Ctrl+C)">
+          <button class="btn btn-outline" data-action="copy-png">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
             <span>Copy PNG</span>
           </button>
 
-          <button class="btn btn-outline" data-action="copy-svg" data-i18n-tip="tip_copy_svg" data-tip="คัดลอกโค้ดเวกเตอร์ SVG ลง Clipboard เพื่อนำไปวางในโปรแกรมออกแบบ">
+          <button class="btn btn-outline" data-action="copy-svg">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
             <span>Copy SVG</span>
           </button>
 
-          <button class="btn btn-outline" data-action="print-single" data-i18n-tip="tip_print" data-tip="สั่งพิมพ์บาร์โค้ดออกเครื่องพิมพ์หรือบันทึกเป็น PDF (กด Ctrl+P)">
+          <button class="btn btn-outline" data-action="print-single">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>
             <span>Print</span>
           </button>
         </div>
 
         <div class="topbar-right">
-          <button class="btn btn-outline" data-action="open-batch" data-i18n-tip="tip_batch" data-tip="สร้างบาร์โค้ดทีละหลายรายการแบบรันเลขหรือวางจาก Excel/CSV">
+          <button class="btn btn-outline" data-action="open-batch">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="7" width="14" height="12" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v10"/><path d="M7 11v4M10 11v4M13 11v4"/></svg>
             <span>Batch</span>
           </button>
@@ -1385,6 +1643,31 @@
           </div>
         </div>
 
+        <div class="section hidden" data-group="qr-logo">
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_qr_logo_sec">Logo</span>
+            <select class="select" style="width:160px" data-bind="qrLogo">
+              <option value="none">None</option>
+              <option value="facebook">Facebook</option>
+              <option value="instagram">Instagram</option>
+              <option value="line">LINE</option>
+              <option value="tiktok">TikTok</option>
+              <option value="youtube">YouTube</option>
+              <option value="x">X (Twitter)</option>
+              <option value="linkedin">LinkedIn</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="telegram">Telegram</option>
+              <option value="threads">Threads</option>
+              <option value="wechat">WeChat</option>
+              <option value="github">GitHub</option>
+              <option value="spotify">Spotify</option>
+              <option value="google">Google</option>
+              <option value="google-maps">Google Maps</option>
+              <option value="promptpay">PromptPay</option>
+            </select>
+          </div>
+        </div>
+
         <div class="section">
           <div class="section-title">Notes</div>
           <div class="field">
@@ -1402,11 +1685,11 @@
       <div class="inspector-body hidden" data-panel="style">
         <div class="section">
           <div class="section-title">Human readable text</div>
-          <div class="field-row" data-i18n-tip="tip_show_text" data-tip="เปิด/ปิด การแสดงตัวเลขหรือตัวอักษรกำกับใต้บาร์โค้ด">
+          <div class="field-row">
             <span class="field-label">Show text</span>
             <label class="switch"><input type="checkbox" data-bind="showText" /><span class="slider"></span></label>
           </div>
-          <div class="field-row" data-i18n-tip="tip_font" data-tip="เลือกรูปแบบตัวอักษรสำหรับข้อความกำกับ (รองรับทั้งฟอนต์มาตรฐานบาร์โค้ดและฟอนต์สาย Coding)">
+          <div class="field-row">
             <span class="field-label">Font</span>
             <select class="select" style="width:170px" data-bind="fontFamily">
               <optgroup label="Barcode Standards">
@@ -1436,22 +1719,22 @@
               </optgroup>
             </select>
           </div>
-          <div class="field-row" data-i18n-tip="tip_auto_font_size" data-tip="ปรับขนาดตัวอักษรอัตโนมัติให้สมดุลกับขนาดแท่งบาร์โค้ด">
+          <div class="field-row">
             <span class="field-label" data-i18n="lbl_auto_font_size">Automatic font size</span>
             <label class="switch"><input type="checkbox" data-bind="autoFontSize" /><span class="slider"></span></label>
           </div>
-          <div class="field-row" data-i18n-tip="tip_font_size" data-tip="กำหนดขนาดตัวอักษรเอง (หน่วย Point) เมื่อปิดโหมดอัตโนมัติ">
+          <div class="field-row">
             <span class="field-label">Font size</span>
             <div class="unit-wrap">
               <input type="number" step="0.5" min="4" max="48" class="input input-sm" data-bind="fontSizePt" />
               <span class="unit">pt</span>
             </div>
           </div>
-          <div class="field-row" data-i18n-tip="tip_text_under" data-tip="เลือกว่าจะแสดงข้อความไว้ด้านล่างหรือด้านบนแท่งบาร์โค้ด">
+          <div class="field-row">
             <span class="field-label" data-i18n="lbl_text_under">Display text under barcode</span>
             <label class="switch"><input type="checkbox" data-bind="textUnderBarcode" /><span class="slider"></span></label>
           </div>
-          <div class="field-row" data-i18n-tip="tip_text_dist" data-tip="ระยะห่างระหว่างแท่งบาร์โค้ดกับตัวอักษร (หน่วยมิลลิเมตร)">
+          <div class="field-row">
             <span class="field-label" data-i18n="lbl_text_dist">Distance from barcode</span>
             <div class="unit-wrap">
               <input type="number" step="0.2" min="0" max="15" class="input input-sm" data-bind="textDistanceMm" />
@@ -1462,7 +1745,7 @@
 
         <div class="section">
           <div class="section-title">Encoding</div>
-          <div class="field-row" data-group="code-set" data-i18n-tip="tip_code_set" data-tip="เลือกชุดรหัส Code-128 (Auto จะสลับชุด A/B/C ให้อัตโนมัติเพื่อให้บาร์โค้ดสั้นที่สุด)">
+          <div class="field-row" data-group="code-set">
             <span class="field-label">Code set</span>
             <select class="select" style="width:140px" data-bind="codeSet">
               <option value="Auto">Auto</option>
@@ -1471,7 +1754,7 @@
               <option value="C">Code Set C</option>
             </select>
           </div>
-          <div class="field-row" data-group="ec-level" data-i18n-tip="tip_ec_level" data-tip="ระดับการกู้คืนข้อมูลเมื่อโค้ดเสียหายหรือเปื้อน (L=ต่ำ, M=มาตรฐาน, Q=สูง, H=สูงสุด)">
+          <div class="field-row" data-group="ec-level">
             <span class="field-label">Error correction</span>
             <select class="select" style="width:140px" data-bind="ecLevel">
               <option value="L">Level L (Low)</option>
@@ -1480,7 +1763,7 @@
               <option value="H">Level H (High)</option>
             </select>
           </div>
-          <div class="field-row" data-i18n-tip="tip_checksum" data-tip="เพิ่มเลขตรวจสอบความถูกต้อง (Checksum) ท้ายรหัสสำหรับมาตรฐานที่รองรับ">
+          <div class="field-row">
             <span class="field-label" data-i18n="lbl_checksum">Include optional checksum</span>
             <label class="switch"><input type="checkbox" data-bind="includeChecksum" /><span class="slider"></span></label>
           </div>
@@ -1488,18 +1771,18 @@
 
         <div class="section">
           <div class="section-title">Size and proportions</div>
-          <div class="field-row" data-i18n-tip="tip_auto_bar_height" data-tip="ใช้ความสูงแท่งบาร์โค้ดมาตรฐานสากลของชนิดนั้นๆ อัตโนมัติ">
+          <div class="field-row">
             <span class="field-label" data-i18n="lbl_auto_bar_height">Automatic bar height</span>
             <label class="switch"><input type="checkbox" data-bind="autoBarHeight" /><span class="slider"></span></label>
           </div>
-          <div class="field-row" data-i18n-tip="tip_bar_height" data-tip="กำหนดความสูงของแท่งบาร์โค้ดเอง (หน่วยมิลลิเมตร)">
+          <div class="field-row">
             <span class="field-label">Bar height</span>
             <div class="unit-wrap">
               <input type="number" step="0.5" min="2" max="120" class="input input-sm" data-bind="barHeightMm" />
               <span class="unit">mm</span>
             </div>
           </div>
-          <div class="field-row" data-i18n-tip="tip_scale" data-tip="ย่อหรือขยายขนาดบาร์โค้ดทั้งชิ้นเป็นเปอร์เซ็นต์ (100% = ขนาดมาตรฐาน)">
+          <div class="field-row">
             <span class="field-label">Scale</span>
             <div class="unit-wrap">
               <input type="number" step="5" min="20" max="500" class="input input-sm" data-bind="scalePercent" />
@@ -1529,35 +1812,43 @@
               <span class="unit">mm</span>
             </div>
           </div>
-          <div class="field-row" data-i18n-tip="tip_resolution" data-tip="ความละเอียดไฟล์ PNG ที่ส่งออก (แนะนำ 300 dpi สำหรับงานพิมพ์, 600+ dpi สำหรับสติกเกอร์เล็ก)">
+          <div class="field-row">
             <span class="field-label">Resolution</span>
             <div class="unit-wrap">
               <input type="number" step="50" min="72" max="2400" class="input input-sm" data-bind="resolutionDpi" />
               <span class="unit">dpi</span>
             </div>
           </div>
-          <div class="field-row" data-i18n-tip="tip_front_color" data-tip="สีของแท่งบาร์โค้ดและตัวอักษร (แนะนำสีเข้มทึบเพื่อให้อ่านสแกนง่าย)">
+          <div class="field-row">
             <span class="field-label">Front color</span>
             <div class="color-row">
               <input type="text" class="input input-sm" style="width:86px" data-bind="frontColor" />
               <input type="color" class="color-picker" data-color="frontColor" value="#000000" />
             </div>
           </div>
-          <div class="field-row" data-i18n-tip="tip_back_color" data-tip="สีพื้นหลังของบาร์โค้ด (ค่าเริ่มต้นสีขาว #FFFFFF)">
+          <div class="field-row">
             <span class="field-label">Back color</span>
             <div class="color-row">
               <input type="text" class="input input-sm" style="width:86px" data-bind="backColor" />
               <input type="color" class="color-picker" data-color="backColor" value="#FFFFFF" />
             </div>
           </div>
-          <div class="field-row" data-i18n-tip="tip_transparent_bg" data-tip="ทำพื้นหลังให้โปร่งใส (Transparent) สำหรับนำไปวางซ้อนบนงานออกแบบ">
+          <div class="field-row">
             <span class="field-label" data-i18n="lbl_transparent_bg">Transparent background</span>
             <label class="switch"><input type="checkbox" data-bind="transparentBg" /><span class="slider"></span></label>
           </div>
-          <div class="field-row" data-i18n-tip="tip_k100" data-tip="ส่งออกเป็นสีดำ K100 (CMYK 0/0/0/100) + Overprint ในไฟล์ PDF/EPS และส่งออก PNG เป็นโหมด Grayscale (ค่าเริ่มต้นสำหรับโรงพิมพ์)">
-            <span class="field-label">K100 Overprint (Grayscale PNG)</span>
+          <div class="field-row" data-tip="แยกโหมดสีสำหรับงานพิมพ์โรงพิมพ์ (CMYK / K100) หรือใช้งานออนไลน์ (RGB)">
+            <span class="field-label">Output workflow</span>
+            <select class="select" style="width:155px" data-bind="outputWorkflow">
+              <option value="print">Print (CMYK)</option>
+              <option value="online">Online (RGB)</option>
+            </select>
+          </div>
+          <div class="field-row" data-group="k100-overprint" data-i18n-tip="tip_k100" data-tip="ส่งออกเป็นสีดำ K100 (CMYK 0/0/0/100) + Overprint Fill ในไฟล์ PDF/EPS และส่งออก PNG เป็นโหมด Grayscale (ค่าเริ่มต้นสำหรับโรงพิมพ์)">
+            <span class="field-label">K100 Overprint (Print)</span>
             <label class="switch"><input type="checkbox" data-bind="k100Overprint" /><span class="slider"></span></label>
           </div>
+          <div class="hint" data-role="workflow-note" style="font-size:11px;line-height:1.4;margin-top:6px;opacity:0.85;"></div>
         </div>
       </div>
 
@@ -1565,15 +1856,15 @@
       <div class="inspector-body hidden" data-panel="labels">
         <div class="section">
           <div class="section-title">Custom Extra Labels</div>
-          <div class="field" data-i18n-tip="tip_top_label" data-tip="ข้อความหัวข้อเพิ่มเติมด้านบนสุดของบาร์โค้ด เช่น ชื่อสินค้า หรือแผนก">
+          <div class="field">
             <label class="field-label">Top Header Label</label>
             <input type="text" class="input" data-bind="topLabel" data-i18n-placeholder="ph_top_label" placeholder="Product Title / Department" />
           </div>
-          <div class="field" data-i18n-tip="tip_bottom_label" data-tip="ข้อความเพิ่มเติมด้านล่างสุดของบาร์โค้ด เช่น ราคา เลขล็อต หรือรหัสครุภัณฑ์">
+          <div class="field">
             <label class="field-label">Bottom Footer Label</label>
             <input type="text" class="input" data-bind="bottomLabel" data-i18n-placeholder="ph_bottom_label" placeholder="Price / Lot / Asset Tag" />
           </div>
-          <div class="field-row" data-i18n-tip="tip_label_size" data-tip="ขนาดตัวอักษรของข้อความหัว-ท้ายเพิ่มเติม (หน่วย pt)">
+          <div class="field-row">
             <span class="field-label">Label font size</span>
             <div class="unit-wrap">
               <input type="number" step="0.5" min="4" max="36" class="input input-sm" data-bind="customLabelSizePt" />
@@ -1587,23 +1878,23 @@
       <div class="inspector-body hidden" data-panel="margins">
         <div class="section">
           <div class="section-title">Quiet Zones (Margins)</div>
-          <div class="field-row" data-i18n-tip="tip_auto_margins" data-tip="กำหนดระยะขอบขาวรอบบาร์โค้ดอัตโนมัติตามมาตรฐานสากลเพื่อให้สแกนติดง่าย">
+          <div class="field-row">
             <span class="field-label" data-i18n="lbl_auto_margins">Automatic standard margins</span>
             <label class="switch"><input type="checkbox" data-bind="autoQuietZone" /><span class="slider"></span></label>
           </div>
-          <div class="field-row" data-i18n-tip="tip_left_margin" data-tip="ระยะขอบว่างด้านซ้าย (mm)">
+          <div class="field-row">
             <span class="field-label">Left margin</span>
             <div class="unit-wrap"><input type="number" step="0.5" min="0" max="50" class="input input-sm" data-bind="quietLeftMm" /><span class="unit">mm</span></div>
           </div>
-          <div class="field-row" data-i18n-tip="tip_right_margin" data-tip="ระยะขอบว่างด้านขวา (mm)">
+          <div class="field-row">
             <span class="field-label">Right margin</span>
             <div class="unit-wrap"><input type="number" step="0.5" min="0" max="50" class="input input-sm" data-bind="quietRightMm" /><span class="unit">mm</span></div>
           </div>
-          <div class="field-row" data-i18n-tip="tip_top_margin" data-tip="ระยะขอบว่างด้านบน (mm)">
+          <div class="field-row">
             <span class="field-label">Top margin</span>
             <div class="unit-wrap"><input type="number" step="0.5" min="0" max="50" class="input input-sm" data-bind="quietTopMm" /><span class="unit">mm</span></div>
           </div>
-          <div class="field-row" data-i18n-tip="tip_bottom_margin" data-tip="ระยะขอบว่างด้านล่าง (mm)">
+          <div class="field-row">
             <span class="field-label">Bottom margin</span>
             <div class="unit-wrap"><input type="number" step="0.5" min="0" max="50" class="input input-sm" data-bind="quietBottomMm" /><span class="unit">mm</span></div>
           </div>
@@ -1611,7 +1902,7 @@
 
         <div class="section">
           <div class="section-title">Prepress Marks</div>
-          <div class="field-row" data-i18n-tip="tip_crop_marks" data-tip="เพิ่มเส้นเครื่องหมายมุม (Crop Marks) สำหรับช่วยตัดขอบสติกเกอร์หรือฉลาก">
+          <div class="field-row">
             <span class="field-label" data-i18n="lbl_crop_marks">Show corner crop marks</span>
             <label class="switch"><input type="checkbox" data-bind="showCropMarks" /><span class="slider"></span></label>
           </div>
@@ -1667,104 +1958,126 @@
 
 <!-- SETTINGS MODAL -->
 <div id="settings-modal" class="modal-backdrop hidden">
-  <div class="modal" style="width:520px">
+  <div class="modal settings-modal">
     <div class="modal-head">
-      <div class="modal-title">Studio Settings</div>
+      <div class="modal-title" data-i18n="lbl_settings_title">Studio Settings</div>
       <button class="btn btn-icon" data-action="close-settings" data-i18n-tip="tip_close_settings" data-tip="ปิดหน้าต่างตั้งค่า">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18M6 6l12 12"/></svg>
       </button>
     </div>
 
-    <div class="section" style="padding-top:4px;border:none">
-      <div class="section-title">Drag & Drop Export</div>
-      <div class="field-row" data-i18n-tip="tip_drag_format" data-tip="เลือกรูปแบบไฟล์ที่จะสร้างลงใน Hotfolder เมื่อลากบาร์โค้ดไปวางในโปรแกรมอื่น (เช่น Illustrator, Word, Desktop)">
-        <span class="field-label" data-i18n="lbl_drag_format">File format when dragging</span>
-        <select class="select" style="width:185px" data-setting="dragFormat">
-          <option value="svg">SVG (Vector)</option>
-          <option value="png">PNG (High-DPI Image)</option>
-          <option value="pdf">PDF (Prepress Vector)</option>
-          <option value="eps">EPS (PostScript)</option>
-        </select>
-      </div>
+    <div class="settings-shell">
+      <nav class="settings-nav" aria-label="Settings sections">
+        <button class="settings-tab active" data-settings-tab="drag" data-i18n="tab_set_drag">Drag &amp; Drop</button>
+        <button class="settings-tab" data-settings-tab="display" data-i18n="tab_set_display">Display &amp; Defaults</button>
+        <button class="settings-tab" data-settings-tab="about" data-i18n="tab_set_about">About &amp; Credits</button>
+      </nav>
 
-      <div class="field" data-i18n-tip="tip_hotfolder_dir" data-tip="โฟลเดอร์ชั่วคราว (Hotfolder) ที่ใช้เก็บไฟล์เวลาลากไปวางในโปรแกรมอื่น">
-        <label class="field-label">Hotfolder Directory</label>
-        <div style="display:flex;gap:6px">
-          <input type="text" class="input input-mono" data-setting="hotfolderPath" readonly />
-          <button class="btn btn-outline" data-action="pick-hotfolder" data-i18n-tip="tip_pick_hotfolder" data-tip="เลือกโฟลเดอร์ Hotfolder ใหม่">Browse...</button>
-          <button class="btn btn-outline" data-action="open-hotfolder" data-i18n-tip="tip_open_hotfolder" data-tip="เปิดโฟลเดอร์ Hotfolder ใน Windows Explorer">Open</button>
+      <div class="settings-body">
+        <div class="settings-panel" data-settings-panel="drag">
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_drag_format">File format when dragging</span>
+            <select class="select" style="width:185px" data-setting="dragFormat">
+              <option value="svg">SVG (Vector)</option>
+              <option value="png">PNG (High-DPI Image)</option>
+              <option value="pdf">PDF (Prepress Vector)</option>
+              <option value="eps">EPS (PostScript)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="field-label" data-i18n="lbl_hotfolder_dir">Hotfolder Directory</label>
+            <div style="display:flex;gap:6px">
+              <input type="text" class="input input-mono" data-setting="hotfolderPath" readonly />
+              <button class="btn btn-outline" data-action="pick-hotfolder" data-i18n="btn_browse">Browse...</button>
+              <button class="btn btn-outline" data-action="open-hotfolder" data-i18n="btn_open">Open</button>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_auto_clean_hf">Auto-clean Hotfolder before drag</span>
+            <label class="switch"><input type="checkbox" data-setting="autoCleanHotfolder" /><span class="slider"></span></label>
+          </div>
+
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_auto_copy_drag">Also copy PNG to Clipboard on drag</span>
+            <label class="switch"><input type="checkbox" data-setting="autoCopyOnDrag" /><span class="slider"></span></label>
+          </div>
         </div>
-      </div>
 
-      <div class="field-row" data-i18n-tip="tip_auto_clean_hf" data-tip="ลบไฟล์เก่าใน Hotfolder อัตโนมัติทุกครั้งก่อนสร้างไฟล์ใหม่เวลาลาก">
-        <span class="field-label" data-i18n="lbl_auto_clean_hf">Auto-clean Hotfolder before drag</span>
-        <label class="switch"><input type="checkbox" data-setting="autoCleanHotfolder" /><span class="slider"></span></label>
-      </div>
+        <div class="settings-panel hidden" data-settings-panel="display">
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_language">Language</span>
+            <select class="select" style="width:165px" data-setting="language">
+              <option value="th">ไทย</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_theme">Theme</span>
+            <select class="select" style="width:165px" data-setting="theme">
+              <option value="light">Light Studio</option>
+              <option value="dark">Dark Studio</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_default_font">Default Font</span>
+            <select class="select" style="width:165px" data-setting="defaultFont">
+              <option value="Default">Default</option>
+              <option value="OCR-B">Barcode_OCRB</option>
+              <option value="OCR-A">OCR-A</option>
+              <option value="Cascadia Mono">Cascadia Mono</option>
+              <option value="Consolas">Consolas</option>
+              <option value="Fira Code">Fira Code</option>
+              <option value="Arial">Arial</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_default_dpi">Default Resolution</span>
+            <div class="unit-wrap">
+              <input type="number" step="50" min="72" max="2400" class="input input-sm" data-setting="defaultDpi" />
+              <span class="unit">dpi</span>
+            </div>
+          </div>
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_remember_history">Remember last valid code per symbology</span>
+            <label class="switch"><input type="checkbox" data-setting="rememberHistory" /><span class="slider"></span></label>
+          </div>
+        </div>
 
-      <div class="field-row" data-i18n-tip="tip_auto_copy_drag" data-tip="คัดลอกภาพ PNG ลง Clipboard ควบคู่ไปด้วยทุกครั้งที่ลากบาร์โค้ด">
-        <span class="field-label" data-i18n="lbl_auto_copy_drag">Also copy PNG to Clipboard on drag</span>
-        <label class="switch"><input type="checkbox" data-setting="autoCopyOnDrag" /><span class="slider"></span></label>
+        <div class="settings-panel hidden" data-settings-panel="about" id="settings-about-section">
+          <div class="about-card">
+            <div class="about-meta">
+              <div class="about-title" data-role="about-title">Bacode Studio v1.0.0</div>
+              <div class="about-sub" data-role="about-meta">By tonwtch · Built 2026-12-18</div>
+              <div class="about-sub" data-i18n="lbl_about_desc" style="font-family:var(--font-sans);margin-top:4px">Fast, crisp Rust desktop Barcode &amp; 2D Code Studio</div>
+            </div>
+            <button class="btn btn-outline" data-action="open-github" data-i18n-tip="tip_github_link" data-tip="เปิดซอร์สโค้ดโปรเจกต์บน GitHub">
+              <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" style="width:15px;height:15px"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.1-.4-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.7-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>
+              <span>GitHub</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div class="section">
-      <div class="section-title">Display & Defaults</div>
-      <div class="field-row" data-i18n-tip="tip_language" data-tip="เลือกภาษาของคำอธิบาย ข้อความตัวอย่าง (Placeholder) และ Tooltip (คำเฉพาะคง EN ไว้)">
-        <span class="field-label">Language (EN / TH)</span>
-        <select class="select" style="width:160px" data-setting="language">
-          <option value="th">ไทย (TH)</option>
-          <option value="en">English (EN)</option>
-        </select>
-      </div>
-      <div class="field-row" data-i18n-tip="tip_theme_setting" data-tip="กำหนดโหมดสีเริ่มต้นของโปรแกรม (Light / Dark)">
-        <span class="field-label">Theme</span>
-        <select class="select" style="width:160px" data-setting="theme">
-          <option value="light">Light Studio</option>
-          <option value="dark">Dark Studio</option>
-        </select>
-      </div>
-      <div class="field-row" data-i18n-tip="tip_default_font" data-tip="ฟอนต์เริ่มต้นสำหรับบาร์โค้ดที่สร้างใหม่">
-        <span class="field-label">Default Font</span>
-        <select class="select" style="width:160px" data-setting="defaultFont">
-          <option value="OCR-B">Barcode_OCRB</option>
-          <option value="OCR-A">OCR-A</option>
-          <option value="Cascadia Mono">Cascadia Mono</option>
-          <option value="Consolas">Consolas</option>
-          <option value="Fira Code">Fira Code</option>
-          <option value="Arial">Arial</option>
-        </select>
-      </div>
-      <div class="field-row" data-i18n-tip="tip_default_dpi" data-tip="ความละเอียด PNG เริ่มต้น (DPI)">
-        <span class="field-label">Default Resolution</span>
-        <div class="unit-wrap">
-          <input type="number" step="50" min="72" max="2400" class="input input-sm" data-setting="defaultDpi" />
-          <span class="unit">dpi</span>
-        </div>
-      </div>
-      <div class="field-row" data-i18n-tip="tip_remember_history" data-tip="บันทึกข้อมูลและค่าที่ตั้งล่าสุดของบาร์โค้ดแต่ละชนิดไว้โดยอัตโนมัติเมื่อสร้างสำเร็จ">
-        <span class="field-label" data-i18n="lbl_remember_history">Remember last valid code per symbology</span>
-        <label class="switch"><input type="checkbox" data-setting="rememberHistory" /><span class="slider"></span></label>
+    <div class="settings-footer">
+      <button class="btn btn-outline" data-action="reset-settings" data-i18n="btn_reset_settings">Reset to Default</button>
+      <div class="settings-footer-right">
+        <button class="btn btn-outline" data-action="cancel-settings" data-i18n="btn_cancel">Cancel</button>
+        <button class="btn btn-primary" data-action="save-settings" data-i18n="btn_save_settings">Save Settings</button>
       </div>
     </div>
+  </div>
+</div>
 
-    <div class="section" id="settings-about-section">
-      <div class="section-title" data-i18n="lbl_about_section">About & Credits</div>
-      <div class="about-card">
-        <div class="about-meta">
-          <div class="about-title" data-role="about-title">Bacode Studio v1.0.0</div>
-          <div class="about-sub" data-role="about-meta">By tonwtch · Built 2026-12-18</div>
-          <div class="about-sub" data-i18n="lbl_about_desc" style="font-family:var(--font-sans);margin-top:2px">Fast, crisp Rust desktop Barcode & 2D Code Studio</div>
-        </div>
-        <button class="btn btn-outline" data-action="open-github" data-i18n-tip="tip_github_link" data-tip="เปิดซอร์สโค้ดโปรเจกต์บน GitHub">
-          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" style="width:15px;height:15px"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.1-.4-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.7-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>
-          <span>GitHub</span>
-        </button>
-      </div>
-    </div>
-
-    <div class="field-row" style="justify-content:space-between;margin-top:4px">
-      <button class="btn btn-outline" data-action="reset-settings" data-i18n-tip="tip_reset_settings" data-tip="คืนค่าการตั้งค่าทั้งหมดกลับเป็นค่าเริ่มต้นของระบบ (Default Fallback)">Reset to Default</button>
-      <button class="btn btn-primary" data-action="save-settings" data-i18n-tip="tip_save_settings" data-tip="บันทึกการตั้งค่าทั้งหมด">Save Settings</button>
+<!-- CONFIRM MODAL -->
+<div id="confirm-modal" class="confirm-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="confirm-box">
+    <div class="confirm-msg" data-role="confirm-msg"></div>
+    <div class="confirm-actions">
+      <button class="btn btn-outline" data-action="confirm-cancel">Cancel</button>
+      <button class="btn btn-primary" data-action="confirm-ok">OK</button>
     </div>
   </div>
 </div>
@@ -1795,7 +2108,7 @@
       autoCopyOnDrag: false,
       theme: 'light',
       defaultDpi: 600,
-      defaultFont: 'OCR-B',
+      defaultFont: 'Default',
       activeTab: 'content',
       galleryCategory: 'All',
       zoom: 3.5,
@@ -1833,6 +2146,7 @@
       frontColor: '#000000',
       backColor: '#FFFFFF',
       transparentBg: false,
+      outputWorkflow: 'print',
       k100Overprint: true,
       topLabel: '',
       bottomLabel: '',
@@ -1843,6 +2157,7 @@
       quietTopMm: 1.8,
       quietBottomMm: 1.8,
       showCropMarks: false,
+      qrLogo: 'none',
       customer: '',
       comments: ''
     }
@@ -1904,7 +2219,29 @@
       lbl_auto_clean_hf: 'ล้างไฟล์เก่าใน Hotfolder ก่อนลาก',
       lbl_auto_copy_drag: 'คัดลอก PNG ลง Clipboard ด้วยเมื่อลาก',
       lbl_remember_history: 'จำรหัสล่าสุดที่สร้างสำเร็จแยกตามชนิดบาร์โค้ด',
-      lbl_about_section: 'เกี่ยวกับ & เครดิตผู้พัฒนา (About)',
+      lbl_about_section: 'เกี่ยวกับและเครดิตผู้พัฒนา',
+      lbl_settings_title: 'ตั้งค่าโปรแกรม',
+      tab_set_drag: 'ลากและวาง',
+      tab_set_display: 'การแสดงผล',
+      tab_set_about: 'เกี่ยวกับ',
+      lbl_hotfolder_dir: 'โฟลเดอร์ Hotfolder',
+      btn_browse: 'เลือก...',
+      btn_open: 'เปิด',
+      lbl_language: 'ภาษา',
+      lbl_theme: 'ธีมสี',
+      lbl_default_font: 'ฟอนต์เริ่มต้น',
+      lbl_default_dpi: 'ความละเอียดเริ่มต้น',
+      btn_reset_settings: 'คืนค่าเริ่มต้น',
+      btn_cancel: 'ยกเลิก',
+      btn_save_settings: 'บันทึก',
+      menu_theme: 'รูปแบบ',
+      lbl_qr_logo_sec: 'Logo',
+      lbl_qr_logo: 'ไอคอนแบรนด์ตรงกลาง',
+      menu_lang: 'ภาษา',
+      menu_settings: 'ตั้งค่า',
+      menu_about: 'เกี่ยวกับ',
+      opt_light: 'สว่าง',
+      opt_dark: 'มืด',
       lbl_about_desc: 'โปรแกรมสร้างบาร์โค้ดและ QR ภาษา Rust น้ำหนักเบา คมชัดระดับโรงพิมพ์',
       ph_gallery_search: 'Code-128, EAN-13, QR...',
       ph_addon: '51000 หรือ 12',
@@ -1912,79 +2249,77 @@
       ph_comments: 'หมายเหตุงานพิมพ์ / ฉลาก',
       ph_top_label: 'ชื่อสินค้า / แผนก',
       ph_bottom_label: 'ราคา / Lot / รหัสครุภัณฑ์',
-      tip_back_gallery: 'กลับไปหน้ารวมบาร์โค้ดทั้งหมด (ปุ่ม Esc)',
-      tip_save_preset: 'บันทึกบาร์โค้ดและการตั้งค่าปัจจุบันเก็บเป็นเทมเพลต (Preset) ไว้ใช้ซ้ำ',
-      tip_toggle_theme: 'สลับโหมดสีสว่าง / โหมดมืด (Light / Dark Theme)',
-      tip_open_settings: 'ตั้งค่าโปรแกรมโดยละเอียด (ภาษา, รูปแบบไฟล์ Drag & Drop และ Hotfolder)',
-      tip_gallery_search: 'ค้นหาชนิดบาร์โค้ดจากชื่อหรือรหัส เช่น Code-128, EAN, QR (กด Ctrl+F)',
-      tip_sym_switcher: 'เปลี่ยนมาตรฐานบาร์โค้ดทันที (ระบบจะจำโค้ดล่าสุดที่สร้างสำเร็จไว้ให้)',
-      tip_export: 'บันทึกไฟล์บาร์โค้ดเป็น PNG, SVG, PDF หรือ EPS (Ctrl+S)',
-      tip_export_png: 'ส่งออกรูปภาพ PNG ความละเอียดสูงตามค่า DPI ที่ตั้งไว้',
-      tip_export_svg: 'ส่งออกไฟล์เวกเตอร์ SVG คมชัดทุกขนาด หน่วยมิลลิเมตรแม่นยำ',
-      tip_export_pdf: 'ส่งออกเอกสาร PDF 1.4 เวกเตอร์สำหรับโรงพิมพ์และงานกราฟิก',
-      tip_export_eps: 'ส่งออกไฟล์ PostScript EPS สำหรับ Illustrator / CorelDRAW',
-      tip_copy_png: 'คัดลอกภาพบาร์โค้ด PNG ความละเอียดสูงลง Clipboard (กด Ctrl+C)',
-      tip_copy_svg: 'คัดลอกโค้ดเวกเตอร์ SVG ลง Clipboard เพื่อนำไปวางในโปรแกรมออกแบบ',
-      tip_print: 'สั่งพิมพ์บาร์โค้ดออกเครื่องพิมพ์หรือบันทึกเป็น PDF (กด Ctrl+P)',
-      tip_batch: 'สร้างบาร์โค้ดทีละหลายรายการแบบรันเลขหรือวางจาก Excel/CSV',
-      tip_stage: 'ลากบาร์โค้ดไปวางในโปรแกรมอื่นเพื่อดึงไฟล์จาก Hotfolder หรือกด Ctrl+C',
-      tip_status_pill: 'สถานะความถูกต้องของรหัสบาร์โค้ด',
-      tip_dims_label: 'ขนาดจริงของบาร์โค้ดเมื่อพิมพ์ (กว้าง × สูง หน่วยมิลลิเมตร)',
-      tip_px_label: 'ขนาดพิกเซลของไฟล์ PNG ตามความละเอียด DPI ที่เลือก',
-      tip_zoom_out: 'ย่อขนาดมุมมอง (-)',
-      tip_zoom_fit: 'ปรับขนาดให้พอดีหน้าจออัตโนมัติ',
-      tip_zoom_in: 'ขยายขนาดมุมมอง (+)',
-      tip_tab_content: 'ข้อมูลและรหัสภายในบาร์โค้ด + หมายเหตุ',
-      tip_tab_style: 'ตั้งค่าฟอนต์ ขนาดแท่ง ความละเอียด DPI และสี',
-      tip_tab_labels: 'เพิ่มข้อความหัวข้อด้านบนและด้านล่างบาร์โค้ด',
-      tip_tab_margins: 'ตั้งค่าระยะขอบว่าง (Quiet Zones) และเครื่องหมายตัดขอบ (Crop Marks)',
-      tip_fix_errors: 'แก้ไขรูปแบบข้อมูลและคำนวณเลขตรวจสอบ (Check Digit) ให้อัตโนมัติ',
-      tip_reset_default: 'ล้างค่าที่จำไว้และคืนค่ารหัสตัวอย่างเริ่มต้นของบาร์โค้ดนี้',
-      tip_show_text: 'เปิด/ปิด การแสดงตัวเลขหรือตัวอักษรกำกับใต้บาร์โค้ด',
-      tip_font: 'เลือกรูปแบบตัวอักษรสำหรับข้อความกำกับ (รองรับทั้งฟอนต์มาตรฐานบาร์โค้ดและฟอนต์สาย Coding)',
-      tip_auto_font_size: 'ปรับขนาดตัวอักษรอัตโนมัติให้สมดุลกับขนาดแท่งบาร์โค้ด',
-      tip_font_size: 'กำหนดขนาดตัวอักษรเอง (หน่วย Point) เมื่อปิดโหมดอัตโนมัติ',
-      tip_text_under: 'เลือกว่าจะแสดงข้อความไว้ด้านล่างหรือด้านบนแท่งบาร์โค้ด',
-      tip_text_dist: 'ระยะห่างระหว่างแท่งบาร์โค้ดกับตัวอักษร (หน่วยมิลลิเมตร)',
-      tip_code_set: 'เลือกชุดรหัส Code-128 (Auto จะสลับชุด A/B/C ให้อัตโนมัติเพื่อให้บาร์โค้ดสั้นที่สุด)',
-      tip_ec_level: 'ระดับการกู้คืนข้อมูลเมื่อโค้ดเสียหายหรือเปื้อน (L=ต่ำ, M=มาตรฐาน, Q=สูง, H=สูงสุด)',
-      tip_checksum: 'เพิ่มเลขตรวจสอบความถูกต้อง (Checksum) ท้ายรหัสสำหรับมาตรฐานที่รองรับ',
-      tip_auto_bar_height: 'ใช้ความสูงแท่งบาร์โค้ดมาตรฐานสากลของชนิดนั้นๆ อัตโนมัติ',
-      tip_bar_height: 'กำหนดความสูงของแท่งบาร์โค้ดเอง (หน่วยมิลลิเมตร)',
-      tip_scale: 'ย่อหรือขยายขนาดบาร์โค้ดทั้งชิ้นเป็นเปอร์เซ็นต์ (100% = ขนาดมาตรฐาน)',
-      tip_light_margin: 'แสดงเครื่องหมายลูกศร < > บอกแนวขอบขาว (Quiet Zone) ตามมาตรฐาน',
-      tip_bearer_bars: 'แสดงเส้นขอบหนาด้านบน-ล่างของ ITF-14 เพื่อช่วยเครื่องสแกนอ่านแม่นยำขึ้น',
-      tip_bwr: 'ชดเชยความหนาของแท่งบาร์โค้ด (Bar Width Reduction) เช่น -0.02 mm สำหรับงานพิมพ์หมึกซึม',
-      tip_resolution: 'ความละเอียดไฟล์ PNG ที่ส่งออก (แนะนำ 300 dpi สำหรับงานพิมพ์, 600+ dpi สำหรับสติกเกอร์เล็ก)',
-      tip_front_color: 'สีของแท่งบาร์โค้ดและตัวอักษร (แนะนำสีเข้มทึบเพื่อให้อ่านสแกนง่าย)',
-      tip_back_color: 'สีพื้นหลังของบาร์โค้ด (ค่าเริ่มต้นสีขาว #FFFFFF)',
-      tip_transparent_bg: 'ทำพื้นหลังให้โปร่งใส (Transparent) สำหรับนำไปวางซ้อนบนงานออกแบบ',
-      tip_k100: 'ส่งออกเป็นสีดำ K100 (CMYK 0/0/0/100) + Overprint ในไฟล์ PDF/EPS และส่งออก PNG เป็นโหมด Grayscale (ค่าเริ่มต้นสำหรับโรงพิมพ์)',
-      tip_top_label: 'ข้อความหัวข้อเพิ่มเติมด้านบนสุดของบาร์โค้ด เช่น ชื่อสินค้า หรือแผนก',
-      tip_bottom_label: 'ข้อความเพิ่มเติมด้านล่างสุดของบาร์โค้ด เช่น ราคา เลขล็อต หรือรหัสครุภัณฑ์',
-      tip_label_size: 'ขนาดตัวอักษรของข้อความหัว-ท้ายเพิ่มเติม (หน่วย pt)',
-      tip_auto_margins: 'กำหนดระยะขอบขาวรอบบาร์โค้ดอัตโนมัติตามมาตรฐานสากลเพื่อให้สแกนติดง่าย',
-      tip_left_margin: 'ระยะขอบว่างด้านซ้าย (mm)',
-      tip_right_margin: 'ระยะขอบว่างด้านขวา (mm)',
-      tip_top_margin: 'ระยะขอบว่างด้านบน (mm)',
-      tip_bottom_margin: 'ระยะขอบว่างด้านล่าง (mm)',
-      tip_crop_marks: 'เพิ่มเส้นเครื่องหมายมุม (Crop Marks) สำหรับช่วยตัดขอบสติกเกอร์หรือฉลาก',
+      tip_back_gallery: 'กลับหน้าหลัก',
+      tip_toggle_theme: 'สลับธีมสว่าง / มืด',
+      tip_open_settings: 'ตั้งค่า',
+      tip_gallery_search: 'ค้นหาชนิดบาร์โค้ด',
+      tip_sym_switcher: 'เปลี่ยนชนิดบาร์โค้ด',
+      tip_export: 'ส่งออกไฟล์บาร์โค้ด',
+      tip_export_png: 'ส่งออกภาพ PNG',
+      tip_export_svg: 'ส่งออกเวกเตอร์ SVG',
+      tip_export_pdf: 'ส่งออกเอกสาร PDF',
+      tip_export_eps: 'ส่งออกเวกเตอร์ EPS',
+      tip_copy_png: 'คัดลอกภาพ PNG',
+      tip_copy_svg: 'คัดลอกเวกเตอร์ SVG',
+      tip_print: 'สั่งพิมพ์',
+      tip_batch: 'สร้างบาร์โค้ดหลายรายการ',
+      tip_stage: 'ลากบาร์โค้ดไปวางในโปรแกรมอื่น',
+      tip_status_pill: 'สถานะรหัสบาร์โค้ด',
+      tip_dims_label: 'ขนาดจริงเมื่อพิมพ์',
+      tip_px_label: 'ขนาดพิกเซลของ PNG',
+      tip_zoom_out: 'ย่อมุมมอง',
+      tip_zoom_fit: 'พอดีหน้าจอ',
+      tip_zoom_in: 'ขยายมุมมอง',
+      tip_tab_content: 'ข้อมูล',
+      tip_tab_style: 'รูปแบบและสี',
+      tip_tab_labels: 'ข้อความหัว-ท้าย',
+      tip_tab_margins: 'ระยะขอบและเส้นตัด',
+      tip_fix_errors: 'แก้ไขข้อมูลอัตโนมัติ',
+      tip_reset_default: 'คืนค่าตัวอย่างเริ่มต้น',
+      tip_show_text: 'แสดงข้อความกำกับ',
+      tip_font: 'เลือกรูปแบบตัวอักษร',
+      tip_auto_font_size: 'ขนาดตัวอักษรอัตโนมัติ',
+      tip_font_size: 'ขนาดตัวอักษร',
+      tip_text_under: 'ตำแหน่งข้อความ',
+      tip_text_dist: 'ระยะห่างข้อความ',
+      tip_code_set: 'เลือกชุดรหัส Code-128',
+      tip_ec_level: 'ระดับการกู้คืนข้อมูล',
+      tip_checksum: 'เพิ่มเลขตรวจสอบ',
+      tip_auto_bar_height: 'ความสูงแท่งอัตโนมัติ',
+      tip_bar_height: 'ความสูงแท่งบาร์โค้ด',
+      tip_scale: 'มาตราส่วนบาร์โค้ด',
+      tip_light_margin: 'แสดงแนวขอบขาว',
+      tip_bearer_bars: 'แสดงเส้นขอบบน-ล่าง ITF-14',
+      tip_bwr: 'ชดเชยความหนาแท่งบาร์โค้ด',
+      tip_resolution: 'ความละเอียดไฟล์ PNG',
+      tip_front_color: 'สีแท่งบาร์โค้ดและข้อความ',
+      tip_back_color: 'สีพื้นหลัง',
+      tip_transparent_bg: 'พื้นหลังโปร่งใส',
+      tip_k100: 'สีดำ K100 และ Overprint สำหรับงานพิมพ์',
+      tip_top_label: 'ข้อความเพิ่มเติมด้านบน',
+      tip_bottom_label: 'ข้อความเพิ่มเติมด้านล่าง',
+      tip_label_size: 'ขนาดตัวอักษรหัว-ท้าย',
+      tip_auto_margins: 'ระยะขอบขาวอัตโนมัติ',
+      tip_left_margin: 'ระยะขอบซ้าย',
+      tip_right_margin: 'ระยะขอบขวา',
+      tip_top_margin: 'ระยะขอบบน',
+      tip_bottom_margin: 'ระยะขอบล่าง',
+      tip_crop_marks: 'แสดงเส้นตัดขอบมุม',
       tip_close_settings: 'ปิดหน้าต่างตั้งค่า',
-      tip_drag_format: 'เลือกรูปแบบไฟล์ที่จะสร้างลงใน Hotfolder เมื่อลากบาร์โค้ดไปวางในโปรแกรมอื่น (เช่น Illustrator, Word, Desktop)',
-      tip_hotfolder_dir: 'โฟลเดอร์ชั่วคราว (Hotfolder) ที่ใช้เก็บไฟล์เวลาลากไปวางในโปรแกรมอื่น',
-      tip_pick_hotfolder: 'เลือกโฟลเดอร์ Hotfolder ใหม่',
-      tip_open_hotfolder: 'เปิดโฟลเดอร์ Hotfolder ใน Windows Explorer',
-      tip_auto_clean_hf: 'ลบไฟล์เก่าใน Hotfolder อัตโนมัติทุกครั้งก่อนสร้างไฟล์ใหม่เวลาลาก',
-      tip_auto_copy_drag: 'คัดลอกภาพ PNG ลง Clipboard ควบคู่ไปด้วยทุกครั้งที่ลากบาร์โค้ด',
-      tip_language: 'เลือกภาษาของคำอธิบาย ข้อความตัวอย่าง (Placeholder) และ Tooltip (คำเฉพาะคง EN ไว้)',
-      tip_theme_setting: 'กำหนดโหมดสีเริ่มต้นของโปรแกรม (Light / Dark)',
-      tip_default_font: 'ฟอนต์เริ่มต้นสำหรับบาร์โค้ดที่สร้างใหม่',
-      tip_default_dpi: 'ความละเอียด PNG เริ่มต้น (DPI)',
-      tip_remember_history: 'บันทึกข้อมูลและค่าที่ตั้งล่าสุดของบาร์โค้ดแต่ละชนิดไว้โดยอัตโนมัติเมื่อสร้างสำเร็จ',
-      tip_reset_settings: 'คืนค่าการตั้งค่าทั้งหมดกลับเป็นค่าเริ่มต้นของระบบ (Default Fallback)',
-      tip_save_settings: 'บันทึกการตั้งค่าทั้งหมด',
-      tip_brand_credit: 'พัฒนาโดย tonwtch · คลิกเพื่อดูเครดิตและข้อมูลเวอร์ชัน',
-      tip_github_link: 'เปิดซอร์สโค้ดโปรเจกต์บน GitHub',
+      tip_drag_format: 'รูปแบบไฟล์เมื่อลากวาง',
+      tip_hotfolder_dir: 'โฟลเดอร์เก็บไฟล์ชั่วคราว',
+      tip_pick_hotfolder: 'เลือกโฟลเดอร์ใหม่',
+      tip_open_hotfolder: 'เปิดโฟลเดอร์',
+      tip_auto_clean_hf: 'ล้างไฟล์เก่าอัตโนมัติก่อนลาก',
+      tip_auto_copy_drag: 'คัดลอก PNG ลง Clipboard เมื่อลาก',
+      tip_language: 'เลือกภาษา',
+      tip_theme_setting: 'เลือกธีมสี',
+      tip_default_font: 'ฟอนต์เริ่มต้น',
+      tip_default_dpi: 'ความละเอียดเริ่มต้น',
+      tip_remember_history: 'จำรหัสล่าสุดแยกตามชนิด',
+      tip_reset_settings: 'คืนค่าเริ่มต้นทั้งหมด',
+      tip_save_settings: 'บันทึกการตั้งค่า',
+      tip_github_link: 'เปิดซอร์สโค้ดบน GitHub',
       card_tip: 'คลิกเพื่อสร้างบาร์โค้ด '
     },
     en: {
@@ -2008,6 +2343,28 @@
       lbl_auto_copy_drag: 'Also copy PNG to Clipboard on drag',
       lbl_remember_history: 'Remember last valid code per symbology',
       lbl_about_section: 'About & Credits',
+      lbl_settings_title: 'Studio Settings',
+      tab_set_drag: 'Drag & Drop',
+      tab_set_display: 'Display',
+      tab_set_about: 'About',
+      lbl_hotfolder_dir: 'Hotfolder Directory',
+      btn_browse: 'Browse...',
+      btn_open: 'Open',
+      lbl_language: 'Language',
+      lbl_theme: 'Theme',
+      lbl_default_font: 'Default Font',
+      lbl_default_dpi: 'Default Resolution',
+      btn_reset_settings: 'Reset to Default',
+      btn_cancel: 'Cancel',
+      btn_save_settings: 'Save',
+      menu_theme: 'Theme',
+      lbl_qr_logo_sec: 'Logo',
+      lbl_qr_logo: 'Center Brand Icon',
+      menu_lang: 'Language',
+      menu_settings: 'Settings',
+      menu_about: 'About',
+      opt_light: 'Light',
+      opt_dark: 'Dark',
       lbl_about_desc: 'Fast, crisp Rust desktop Barcode & 2D Code Studio',
       ph_gallery_search: 'Code-128, EAN-13, QR...',
       ph_addon: '51000 or 12',
@@ -2015,79 +2372,77 @@
       ph_comments: 'Prepress / label notes',
       ph_top_label: 'Product Title / Department',
       ph_bottom_label: 'Price / Lot / Asset Tag',
-      tip_back_gallery: 'Return to barcode Gallery (Esc)',
-      tip_save_preset: 'Save current barcode & styling as a reusable Preset',
-      tip_toggle_theme: 'Switch between Light and Dark Studio theme',
-      tip_open_settings: 'Open Studio Settings (Language, Drag & Drop format, Hotfolder)',
-      tip_gallery_search: 'Filter barcode standards by name or code (Ctrl+F)',
-      tip_sym_switcher: 'Switch symbology immediately (last valid code is remembered)',
-      tip_export: 'Export barcode as PNG, SVG, PDF, or EPS (Ctrl+S)',
-      tip_export_png: 'Export high-resolution PNG image at configured DPI',
-      tip_export_svg: 'Export crisp SVG vector with exact millimeter dimensions',
-      tip_export_pdf: 'Export prepress PDF 1.4 vector for print & design',
-      tip_export_eps: 'Export PostScript EPS vector for Illustrator / CorelDRAW',
-      tip_copy_png: 'Copy high-DPI PNG barcode image to Clipboard (Ctrl+C)',
-      tip_copy_svg: 'Copy SVG vector markup to Clipboard for design apps',
-      tip_print: 'Print barcode or save as PDF via print dialog (Ctrl+P)',
-      tip_batch: 'Generate multiple barcodes from sequence or Excel/CSV list',
-      tip_stage: 'Drag barcode to drop Hotfolder file into other apps, or press Ctrl+C',
-      tip_status_pill: 'Barcode validation status',
-      tip_dims_label: 'Physical print dimensions (width × height in mm)',
-      tip_px_label: 'PNG pixel dimensions at selected DPI',
-      tip_zoom_out: 'Zoom out (-)',
-      tip_zoom_fit: 'Auto-fit barcode to viewport',
-      tip_zoom_in: 'Zoom in (+)',
-      tip_tab_content: 'Barcode data, structured fields, and notes',
-      tip_tab_style: 'Font, bar dimensions, DPI, colors, and prepress output',
-      tip_tab_labels: 'Add custom header and footer labels',
-      tip_tab_margins: 'Configure Quiet Zones and corner crop marks',
-      tip_fix_errors: 'Automatically format data and recalculate Check Digit',
-      tip_reset_default: 'Reset to default sample data for this symbology',
-      tip_show_text: 'Show or hide human-readable text',
-      tip_font: 'Select human-readable font (Barcode standards & coding fonts)',
-      tip_auto_font_size: 'Automatically scale font size to match bar dimensions',
-      tip_font_size: 'Manual font size in points when auto-size is off',
-      tip_text_under: 'Place human-readable text below or above bars',
-      tip_text_dist: 'Gap between bars and text in millimeters',
-      tip_code_set: 'Select Code-128 subset (Auto optimizes A/B/C switching)',
-      tip_ec_level: 'Error correction capacity (L=Low, M=Standard, Q=Quartile, H=High)',
-      tip_checksum: 'Append optional checksum digit where supported',
-      tip_auto_bar_height: 'Use standard bar height for the selected symbology',
-      tip_bar_height: 'Manual bar height in millimeters',
-      tip_scale: 'Uniform barcode scale percentage (100% = standard)',
-      tip_light_margin: 'Show < > Quiet Zone indicator marks',
-      tip_bearer_bars: 'Show top/bottom protective bearer bars on ITF-14',
-      tip_bwr: 'Bar Width Reduction compensation (e.g. -0.02 mm for ink spread)',
-      tip_resolution: 'PNG export DPI (300+ dpi for print, 600+ dpi for small labels)',
-      tip_front_color: 'Bar and text color (dark solid recommended for scanning)',
-      tip_back_color: 'Background color (default #FFFFFF)',
-      tip_transparent_bg: 'Use transparent background for compositing',
-      tip_k100: 'Export K100 (CMYK 0/0/0/100) + Overprint in PDF/EPS and Grayscale PNG',
-      tip_top_label: 'Optional extra header text above the barcode',
-      tip_bottom_label: 'Optional extra footer text below the barcode',
-      tip_label_size: 'Font size for extra header/footer labels (pt)',
-      tip_auto_margins: 'Use standard international Quiet Zone margins automatically',
-      tip_left_margin: 'Left quiet zone margin (mm)',
-      tip_right_margin: 'Right quiet zone margin (mm)',
-      tip_top_margin: 'Top quiet zone margin (mm)',
-      tip_bottom_margin: 'Bottom quiet zone margin (mm)',
-      tip_crop_marks: 'Add corner crop marks for die-cut labels and stickers',
-      tip_close_settings: 'Close settings modal',
-      tip_drag_format: 'File format generated in Hotfolder when dragging barcode',
-      tip_hotfolder_dir: 'Temporary Hotfolder path used for drag-and-drop files',
-      tip_pick_hotfolder: 'Choose a different Hotfolder directory',
-      tip_open_hotfolder: 'Open Hotfolder in Windows Explorer',
-      tip_auto_clean_hf: 'Automatically clean old Hotfolder files before dragging',
-      tip_auto_copy_drag: 'Also copy PNG image to Clipboard on drag',
-      tip_language: 'Choose language for descriptions, placeholders, and tooltips (specific terms stay EN)',
-      tip_theme_setting: 'Default studio color theme (Light / Dark)',
-      tip_default_font: 'Default font for newly created barcodes',
-      tip_default_dpi: 'Default PNG resolution (DPI)',
-      tip_remember_history: 'Automatically remember last valid code per symbology',
-      tip_reset_settings: 'Restore all settings to system defaults',
-      tip_save_settings: 'Save all settings',
-      tip_brand_credit: 'Created by tonwtch · Click for credits & build info',
-      tip_github_link: 'Open project repository on GitHub',
+      tip_back_gallery: 'Back to Gallery',
+      tip_toggle_theme: 'Toggle Light / Dark theme',
+      tip_open_settings: 'Settings',
+      tip_gallery_search: 'Search symbologies',
+      tip_sym_switcher: 'Switch symbology',
+      tip_export: 'Export barcode',
+      tip_export_png: 'Export PNG image',
+      tip_export_svg: 'Export SVG vector',
+      tip_export_pdf: 'Export PDF document',
+      tip_export_eps: 'Export EPS vector',
+      tip_copy_png: 'Copy PNG image',
+      tip_copy_svg: 'Copy SVG markup',
+      tip_print: 'Print barcode',
+      tip_batch: 'Batch generator',
+      tip_stage: 'Drag barcode to other apps',
+      tip_status_pill: 'Validation status',
+      tip_dims_label: 'Physical print size',
+      tip_px_label: 'PNG pixel size',
+      tip_zoom_out: 'Zoom out',
+      tip_zoom_fit: 'Fit to screen',
+      tip_zoom_in: 'Zoom in',
+      tip_tab_content: 'Content',
+      tip_tab_style: 'Style & colors',
+      tip_tab_labels: 'Header & footer labels',
+      tip_tab_margins: 'Margins & crop marks',
+      tip_fix_errors: 'Auto-fix data',
+      tip_reset_default: 'Reset to default sample',
+      tip_show_text: 'Show human-readable text',
+      tip_font: 'Select font',
+      tip_auto_font_size: 'Automatic font size',
+      tip_font_size: 'Manual font size',
+      tip_text_under: 'Text position',
+      tip_text_dist: 'Text spacing',
+      tip_code_set: 'Code-128 subset',
+      tip_ec_level: 'Error correction level',
+      tip_checksum: 'Include checksum',
+      tip_auto_bar_height: 'Automatic bar height',
+      tip_bar_height: 'Manual bar height',
+      tip_scale: 'Barcode scale',
+      tip_light_margin: 'Show quiet zone marks',
+      tip_bearer_bars: 'ITF-14 bearer bars',
+      tip_bwr: 'Bar width reduction',
+      tip_resolution: 'PNG resolution',
+      tip_front_color: 'Bar & text color',
+      tip_back_color: 'Background color',
+      tip_transparent_bg: 'Transparent background',
+      tip_k100: 'K100 CMYK & Overprint for print',
+      tip_top_label: 'Top header label',
+      tip_bottom_label: 'Bottom footer label',
+      tip_label_size: 'Label font size',
+      tip_auto_margins: 'Automatic quiet zones',
+      tip_left_margin: 'Left margin',
+      tip_right_margin: 'Right margin',
+      tip_top_margin: 'Top margin',
+      tip_bottom_margin: 'Bottom margin',
+      tip_crop_marks: 'Show corner crop marks',
+      tip_close_settings: 'Close settings',
+      tip_drag_format: 'Drag & drop file format',
+      tip_hotfolder_dir: 'Hotfolder directory',
+      tip_pick_hotfolder: 'Browse Hotfolder',
+      tip_open_hotfolder: 'Open Hotfolder',
+      tip_auto_clean_hf: 'Auto-clean Hotfolder before drag',
+      tip_auto_copy_drag: 'Copy PNG to Clipboard on drag',
+      tip_language: 'Select language',
+      tip_theme_setting: 'Select theme',
+      tip_default_font: 'Default font',
+      tip_default_dpi: 'Default resolution',
+      tip_remember_history: 'Remember last valid code',
+      tip_reset_settings: 'Reset all settings',
+      tip_save_settings: 'Save settings',
+      tip_github_link: 'Open GitHub repository',
       card_tip: 'Click to create '
     }
   };
@@ -2099,6 +2454,14 @@
   function t(key) {
     const lang = currentLang();
     return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || '';
+  }
+
+  function formatBuildDateByLang(isoDate, lang) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((isoDate || '').trim());
+    if (!m) return isoDate ? `Built ${isoDate}` : '';
+    const year = parseInt(m[1], 10);
+    const outYear = lang === 'th' ? year + 543 : year;
+    return `Built ${m[3]}-${m[2]}-${outYear}`;
   }
 
   function applyLanguage() {
@@ -2114,18 +2477,35 @@
       const val = t(el.getAttribute('data-i18n-tip'));
       if (val) el.setAttribute('data-tip', val);
     });
+    const footerDate = qs('[data-role="footer-build-date"]');
+    if (footerDate && state.appInfo) {
+      footerDate.textContent = formatBuildDateByLang(state.appInfo.buildDate, currentLang());
+    }
+    const segTheme = qs('[data-seg="theme"]');
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    if (segTheme) {
+      const idx = isDark ? '1' : '0';
+      segTheme.setAttribute('data-index', idx);
+      segTheme.querySelectorAll('.seg-opt').forEach(o => o.classList.toggle('active', o.getAttribute('data-seg-opt') === idx));
+    }
+    const segLang = qs('[data-seg="lang"]');
+    if (segLang) {
+      const idx = currentLang() === 'th' ? '0' : '1';
+      segLang.setAttribute('data-index', idx);
+      segLang.querySelectorAll('.seg-opt').forEach(o => o.classList.toggle('active', o.getAttribute('data-seg-opt') === idx));
+    }
   }
 
   function applySettingsToUI() {
     const s = state.settings || {};
     document.documentElement.setAttribute('data-theme', s.theme === 'dark' ? 'dark' : 'light');
     applyLanguage();
-    state.category = s.galleryCategory || 'All';
+    state.category = (s.galleryCategory === 'My Presets' ? 'User' : s.galleryCategory) || 'All';
     state.autoFit = s.autoFit !== false;
     if (!state.autoFit && typeof s.zoom === 'number' && s.zoom >= 0.35 && s.zoom <= 8.0) {
       state.zoom = s.zoom;
     }
-    const tabName = s.activeTab || 'content';
+    const tabName = 'content';
     qsa('.insp-tab').forEach(t => t.classList.toggle('active', t.getAttribute('data-tab') === tabName));
     qsa('[data-panel]').forEach(p => p.classList.toggle('hidden', p.getAttribute('data-panel') !== tabName));
   }
@@ -2134,27 +2514,64 @@
     return state.symbologies.find(s => s.id === state.config.symbology) || state.symbologies[0];
   }
 
+  function showConfirmDialog(messageHtml) {
+    return new Promise((resolve) => {
+      const modal = qs('#confirm-modal');
+      const msgEl = qs('[data-role="confirm-msg"]');
+      const okBtn = qs('[data-action="confirm-ok"]');
+      const cancelBtn = qs('[data-action="confirm-cancel"]');
+      const isTh = currentLang() === 'th';
+      msgEl.innerHTML = messageHtml;
+      okBtn.textContent = isTh ? 'ลบ' : 'Remove';
+      cancelBtn.textContent = isTh ? 'ยกเลิก' : 'Cancel';
+      modal.classList.remove('hidden');
+
+      const cleanup = (result) => {
+        modal.classList.add('hidden');
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        modal.removeEventListener('click', onBackdrop);
+        window.removeEventListener('keydown', onKey);
+        resolve(result);
+      };
+      const onOk = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      const onBackdrop = (e) => { if (e.target === modal) cleanup(false); };
+      const onKey = (e) => { if (e.key === 'Escape') cleanup(false); };
+
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+      modal.addEventListener('click', onBackdrop);
+      window.addEventListener('keydown', onKey);
+    });
+  }
+
   function renderCategoryPills() {
-    const cats = ['All', 'My Presets', '1D Retail', '1D Industrial', 'GS1 DataBar', '2D Codes', 'Postal'];
+    const cats = ['All', 'User', '1D Retail', '1D Industrial', 'GS1 DataBar', '2D Codes', 'Postal'];
     const wrap = qs('[data-role="category-pills"]');
     wrap.innerHTML = '';
     for (const c of cats) {
       const btn = document.createElement('button');
       btn.className = 'cat-pill' + (state.category === c ? ' active' : '');
       const count = c === 'All'
-        ? state.symbologies.length + state.presets.length
-        : c === 'My Presets'
+        ? state.symbologies.length
+        : c === 'User'
           ? state.presets.length
           : state.symbologies.filter(s => s.category === c).length;
       btn.textContent = `${c} (${count})`;
       btn.addEventListener('click', () => {
         state.category = c;
+        state.settings.galleryCategory = c;
         renderCategoryPills();
         renderGalleryCards();
-        persistUiPrefs();
+        api('save-settings', state.settings);
       });
       wrap.appendChild(btn);
     }
+  }
+
+  function heartSvg(filled) {
+    return `<svg viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
   }
 
   function renderGalleryCards() {
@@ -2162,27 +2579,33 @@
     grid.innerHTML = '';
     const q = state.search.trim().toLowerCase();
 
-    // User Saved Presets first if 'All' or 'My Presets'
-    if (state.category === 'All' || state.category === 'My Presets') {
+    // User Saved Presets only in 'User' tab (avoid duplicating cards in 'All')
+    if (state.category === 'User') {
       for (const p of state.presets) {
         if (q && !p.title.toLowerCase().includes(q) && !p.config.data.toLowerCase().includes(q)) continue;
         const card = document.createElement('div');
         card.className = 'sym-card' + (state.selectedId === p.id ? ' selected' : '');
+        const symMeta = state.symbologies.find(s => s.id === p.config.symbology);
+        const catLabel = symMeta ? symMeta.category : p.config.symbology;
         card.innerHTML = `
-          <button class="preset-del" title="Delete Preset">&times;</button>
+          <button class="preset-del" title="Remove from User" aria-label="Remove from User">&times;</button>
           <div class="sym-thumb">${state.thumbs[p.id] || state.thumbs[p.config.symbology] || ''}</div>
           <div class="sym-meta">
             <span class="sym-title">${escapeHtml(p.title)}</span>
-            <span class="sym-badge">Preset</span>
+            <span class="sym-badge">${escapeHtml(catLabel)}</span>
           </div>
         `;
         card.querySelector('.preset-del').addEventListener('click', async (ev) => {
           ev.stopPropagation();
+          const msg = currentLang() === 'th'
+            ? `ต้องการลบ "${escapeHtml(p.title)}" ออกจากรายการ User<br><span style="white-space:nowrap">ใช่หรือไม่?</span>`
+            : `Remove "${escapeHtml(p.title)}" from User?`;
+          if (!(await showConfirmDialog(msg))) return;
           const r = await api('delete-preset', { id: p.id });
           if (r.presets) state.presets = r.presets;
           renderCategoryPills();
           renderGalleryCards();
-          toast('Deleted preset');
+          toast(`Removed "${p.title}" from User`);
         });
         card.addEventListener('click', () => {
           state.selectedId = p.id;
@@ -2193,20 +2616,52 @@
       }
     }
 
-    if (state.category !== 'My Presets') {
+    if (state.category !== 'User') {
       for (const s of state.symbologies) {
         if (state.category !== 'All' && s.category !== state.category) continue;
         if (q && !s.name.toLowerCase().includes(q) && !s.category.toLowerCase().includes(q) && !s.id.includes(q)) continue;
+        const existingPreset = state.presets.find(p => p.config && p.config.symbology === s.id);
         const card = document.createElement('div');
         card.className = 'sym-card' + (state.selectedId === s.id ? ' selected' : '');
         card.setAttribute('data-tip', `${t('card_tip')}${s.name}`);
         card.innerHTML = `
+          <button class="card-heart ${existingPreset ? 'loved' : ''}" title="${existingPreset ? 'Remove from User' : 'Add to User'}" aria-label="Toggle User favorite">${heartSvg(Boolean(existingPreset))}</button>
           <div class="sym-thumb">${state.thumbs[s.id] || ''}</div>
           <div class="sym-meta">
             <span class="sym-title">${escapeHtml(s.name)}</span>
             <span class="sym-badge">${escapeHtml(s.category)}</span>
           </div>
         `;
+        card.querySelector('.card-heart').addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          if (existingPreset) {
+            const r = await api('delete-preset', { id: existingPreset.id });
+            if (r.presets) state.presets = r.presets;
+            renderCategoryPills();
+            renderGalleryCards();
+            toast(`Removed "${s.name}" from User`);
+          } else {
+            const presetCfg = state.history[s.id]
+              ? JSON.parse(JSON.stringify(state.history[s.id]))
+              : Object.assign({}, JSON.parse(JSON.stringify(state.config)), {
+                  symbology: s.id,
+                  data: s.defaultData,
+                  addon: s.defaultAddon || '',
+                  fontFamily: resolveDefaultFont(s),
+                  resolutionDpi: (state.settings && state.settings.defaultDpi) || 300,
+                });
+            const r = await api('save-preset', { title: s.name, config: presetCfg });
+            if (r.presets) {
+              state.presets = r.presets;
+              if (state.thumbs[s.id] && r.savedId) {
+                state.thumbs[r.savedId] = state.thumbs[s.id];
+              }
+              renderCategoryPills();
+              renderGalleryCards();
+              toast(`Added "${s.name}" to User`);
+            }
+          }
+        });
         card.addEventListener('click', () => {
           state.selectedId = s.id;
           selectSymbology(s.id);
@@ -2221,6 +2676,28 @@
     return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
   }
 
+  function recommendedFontFor(meta) {
+    if (!meta) return 'OCR-B';
+    if (meta.category === '1D Retail' || meta.category === 'GS1 DataBar' || meta.id === 'gs1-128' || meta.id === 'gs1-datamatrix') {
+      return 'OCR-B';
+    }
+    if (meta.id === 'itf-14' || meta.id === 'bc412' || meta.id === 'code-39' || meta.id === 'code-39-ascii') {
+      return 'OCR-A';
+    }
+    if (meta.category === '1D Industrial') {
+      return 'Arial';
+    }
+    if (meta.isPostal || meta.category === 'Postal') {
+      return 'Consolas';
+    }
+    return 'OCR-B';
+  }
+
+  function resolveDefaultFont(meta) {
+    const pref = (state.settings && state.settings.defaultFont) || 'Default';
+    return pref === 'Default' ? recommendedFontFor(meta) : pref;
+  }
+
   function selectSymbology(symId, forceDefault = false) {
     const meta = state.symbologies.find(s => s.id === symId);
     if (!meta) return;
@@ -2230,11 +2707,12 @@
       state.config.symbology = meta.id;
       state.config.data = meta.defaultData;
       state.config.addon = meta.defaultAddon || '';
-      state.config.fontFamily = (state.settings && state.settings.defaultFont) || 'OCR-B';
+      state.config.fontFamily = resolveDefaultFont(meta);
       state.config.resolutionDpi = (state.settings && state.settings.defaultDpi) || 300;
       state.config.autoBarHeight = true;
       state.config.autoFontSize = true;
       state.config.autoQuietZone = true;
+      state.config.qrLogo = 'none';
     }
     state.autoFit = state.settings ? state.settings.autoFit !== false : true;
   }
@@ -2244,6 +2722,8 @@
     qs('#gallery-view').classList.add('hidden');
     qs('#editor-view').classList.remove('hidden');
     qs('[data-action="back-gallery"]').classList.remove('hidden');
+    qsa('.insp-tab').forEach(t => t.classList.toggle('active', t.getAttribute('data-tab') === 'content'));
+    qsa('[data-panel]').forEach(p => p.classList.toggle('hidden', p.getAttribute('data-panel') !== 'content'));
     syncFormFromState();
     requestRender();
   }
@@ -2297,6 +2777,8 @@
     const isWifi = c.symbology === 'wifi-qr';
     const isVcard = c.symbology === 'qr-vcard';
     const isEpc = c.symbology === 'epc-qr';
+    const isQrBrand = isWifi || isVcard || isEpc || c.symbology === 'qr-code';
+    qs('[data-group="qr-logo"]').classList.toggle('hidden', !isQrBrand);
     qs('[data-group="raw-data"]').classList.toggle('hidden', isWifi || isVcard || isEpc);
     qs('[data-group="wifi"]').classList.toggle('hidden', !isWifi);
     qs('[data-group="vcard"]').classList.toggle('hidden', !isVcard);
@@ -2315,10 +2797,12 @@
 
     qs('[data-role="sym-hint"]').textContent = meta ? meta.hint : '';
     qs('[data-role="menu-dpi"]').textContent = `${Math.round(c.resolutionDpi)} DPI`;
+    if (typeof updateWorkflowNote === 'function') updateWorkflowNote();
   }
 
   let renderTimer = null;
   function scheduleRender() {
+    if (typeof updateWorkflowNote === 'function') updateWorkflowNote();
     clearTimeout(renderTimer);
     renderTimer = setTimeout(requestRender, 16);
   }
@@ -2389,11 +2873,50 @@
   }
 
   function bindEvents() {
-    // Theme toggle
-    qs('[data-action="toggle-theme"]').addEventListener('click', () => {
+    // Hamburger Menu (hover open + click toggle)
+    const mainMenuWrap = qs('[data-role="main-menu-wrap"]');
+    const mainMenu = qs('[data-role="main-menu"]');
+    let menuCloseTimer = null;
+    mainMenuWrap.addEventListener('mouseenter', () => {
+      clearTimeout(menuCloseTimer);
+      mainMenu.classList.remove('hidden');
+    });
+    mainMenuWrap.addEventListener('mouseleave', () => {
+      menuCloseTimer = setTimeout(() => mainMenu.classList.add('hidden'), 140);
+    });
+    qs('[data-action="toggle-main-menu"]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearTimeout(menuCloseTimer);
+      mainMenu.classList.remove('hidden');
+    });
+    document.addEventListener('click', () => mainMenu.classList.add('hidden'));
+    mainMenu.addEventListener('click', (e) => e.stopPropagation());
+
+    qs('[data-menu-row="theme"]').addEventListener('click', () => {
       const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-      document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+      const nextTheme = dark ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', nextTheme);
+      state.settings.theme = nextTheme;
+      applyLanguage();
       persistUiPrefs();
+    });
+
+    qs('[data-menu-row="lang"]').addEventListener('click', async () => {
+      state.settings.language = currentLang() === 'th' ? 'en' : 'th';
+      applySettingsToUI();
+      await api('save-settings', state.settings);
+    });
+
+    qsa('[data-menu-action]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const act = btn.getAttribute('data-menu-action');
+        mainMenu.classList.add('hidden');
+        if (act === 'open-settings') {
+          openSettingsTab('drag');
+        } else if (act === 'open-about') {
+          openSettingsTab('about');
+        }
+      });
     });
 
     // Navigation
@@ -2492,23 +3015,6 @@
       toast('Reset to default sample');
     });
 
-    // Save Preset
-    qs('[data-action="new-preset"]').addEventListener('click', async () => {
-      const meta = currentMeta();
-      const count = state.presets.filter(p => p.config.symbology === state.config.symbology).length + 1;
-      const title = `${meta ? meta.name : 'Barcode'} ${count}`;
-      const r = await api('save-preset', { title, config: state.config });
-      if (r.presets) {
-        state.presets = r.presets;
-        if (state.lastRender && state.lastRender.svg && r.savedId) {
-          state.thumbs[r.savedId] = state.lastRender.svg;
-        }
-        renderCategoryPills();
-        if (state.view === 'gallery') renderGalleryCards();
-        toast(`Saved preset "${title}"`);
-      }
-    });
-
     // Export dropdown
     const expMenu = qs('[data-role="export-menu"]');
     qs('[data-action="toggle-export-menu"]').addEventListener('click', (e) => {
@@ -2517,13 +3023,42 @@
     });
     document.addEventListener('click', () => expMenu.classList.add('hidden'));
 
+    function updateWorkflowNote() {
+      const noteEl = qs('[data-role="workflow-note"]');
+      const k100Row = qs('[data-group="k100-overprint"]');
+      if (!noteEl) return;
+      const isOnline = state.config.outputWorkflow === 'online';
+      if (k100Row) k100Row.classList.toggle('hidden', isOnline);
+      if (isOnline) {
+        noteEl.textContent = state.config.transparentBg
+          ? 'Online RGB: exports sRGB without CMYK/overprint. Transparent asset — place over a compliant light background.'
+          : 'Online RGB: exports sRGB with an opaque background panel. Print overprint settings do not apply.';
+      } else {
+        const k100Msg = state.config.k100Overprint
+          ? 'Print CMYK: PDF/EPS preserve K100 (0/0/0/100) + Overprint Fill; SVG/PNG do not preserve CMYK/overprint.'
+          : 'Print CMYK: uses converted CMYK values in PDF/EPS without K100 overprint.';
+        const bgMsg = state.config.transparentBg
+          ? ' Transparent quiet zone: ensure compliant light substrate underneath.'
+          : ' Opaque knockout panel protects the quiet zone.';
+        noteEl.textContent = k100Msg + bgMsg;
+      }
+    }
+
     qsa('[data-export]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const format = btn.getAttribute('data-export');
         expMenu.classList.add('hidden');
         const r = await api('export', { format, config: state.config });
-        if (r.savedPath) toast(`Saved ${r.savedPath}`);
-        else if (r.error) toast(`Error: ${r.error}`);
+        if (r.savedPath) {
+          const p = r.prepress;
+          if (p && p.warnings && p.warnings.length > 0) {
+            toast(`Saved ${r.savedPath} — ${p.colorSpace}. Note: ${p.warnings[0]}`);
+          } else if (p && p.prepressVerified) {
+            toast(`Saved ${r.savedPath} — Prepress Verified (${p.colorSpace}, Overprint Fill)`);
+          } else {
+            toast(`Saved ${r.savedPath}`);
+          }
+        } else if (r.error) toast(`Error: ${r.error}`);
       });
     });
 
@@ -2579,25 +3114,38 @@
       qs('[data-setting="rememberHistory"]').checked = s.rememberHistory !== false;
       qs('[data-setting="language"]').value = s.language === 'en' ? 'en' : 'th';
       qs('[data-setting="theme"]').value = s.theme === 'dark' ? 'dark' : 'light';
-      qs('[data-setting="defaultFont"]').value = s.defaultFont || 'OCR-B';
+      qs('[data-setting="defaultFont"]').value = s.defaultFont || 'Default';
       qs('[data-setting="defaultDpi"]').value = s.defaultDpi || 300;
     }
 
-    qs('[data-action="open-settings"]').addEventListener('click', () => {
+    function openSettingsTab(tabName) {
       syncSettingsUI();
+      qsa('[data-settings-tab]').forEach(b => b.classList.toggle('active', b.getAttribute('data-settings-tab') === tabName));
+      qsa('[data-settings-panel]').forEach(p => p.classList.toggle('hidden', p.getAttribute('data-settings-panel') !== tabName));
       settingsModal.classList.remove('hidden');
-    });
-    qs('[data-role="brand-credit"]').addEventListener('click', () => {
-      syncSettingsUI();
-      settingsModal.classList.remove('hidden');
-      const aboutSec = qs('#settings-about-section');
-      if (aboutSec) aboutSec.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    });
+    }
+
     qs('[data-action="open-github"]').addEventListener('click', () => {
-      const url = (state.appInfo && state.appInfo.github) || 'https://github.com/hokpeephokpeep/Bacode-beta';
+      const url = (state.appInfo && state.appInfo.github) || 'https://github.com/hokpeephokpeep/Barcode-beta';
       api('open-url', { url });
     });
     qs('[data-action="close-settings"]').addEventListener('click', () => settingsModal.classList.add('hidden'));
+    qs('[data-action="cancel-settings"]').addEventListener('click', () => settingsModal.classList.add('hidden'));
+    settingsModal.addEventListener('click', (e) => {
+      if (e.target === settingsModal) settingsModal.classList.add('hidden');
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !settingsModal.classList.contains('hidden')) {
+        settingsModal.classList.add('hidden');
+      }
+    });
+    qsa('[data-settings-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const name = btn.getAttribute('data-settings-tab');
+        qsa('[data-settings-tab]').forEach(b => b.classList.toggle('active', b === btn));
+        qsa('[data-settings-panel]').forEach(p => p.classList.toggle('hidden', p.getAttribute('data-settings-panel') !== name));
+      });
+    });
 
     qs('[data-action="pick-hotfolder"]').addEventListener('click', async () => {
       const r = await api('pick-hotfolder', {});
@@ -2830,10 +3378,12 @@
     state.history = init.history || {};
     state.settings = Object.assign({}, state.settings, init.settings || {});
     state.thumbs = init.thumbs || {};
-    state.appInfo = init.appInfo || { version: '1.0.0', buildDate: '2026-12-18', author: 'tonwtch', github: 'https://github.com/hokpeephokpeep/Bacode-beta' };
+    state.appInfo = init.appInfo || { version: '1.0.0', buildDate: '2026-12-18', author: 'tonwtch', github: 'https://github.com/hokpeephokpeep/Barcode-beta' };
 
     const creditBadge = qs('[data-role="brand-credit"]');
-    if (creditBadge) creditBadge.textContent = `${state.appInfo.author} · Built ${state.appInfo.buildDate}`;
+    if (creditBadge) creditBadge.textContent = `©${state.appInfo.author}`;
+    const brandMark = qs('[data-role="brand-mark"]');
+    if (brandMark && state.appInfo.appSvg) brandMark.innerHTML = state.appInfo.appSvg;
     const aboutTitle = qs('[data-role="about-title"]');
     if (aboutTitle) aboutTitle.textContent = `Bacode Studio v${state.appInfo.version}`;
     const aboutMeta = qs('[data-role="about-meta"]');

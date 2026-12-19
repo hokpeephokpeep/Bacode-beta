@@ -581,6 +581,99 @@ pub fn encode_usps_onecode(raw: &str) -> Result<PostalEncoded, String> {
     })
 }
 
+// Japan Post 4-State Customer Barcode (20-code fixed frame + Modulo-19 check digit)
+const JAPAN_POST_BARS: [[PostalBar; 3]; 19] = [
+    [PostalBar::Full, PostalBar::Tracker, PostalBar::Tracker],       // 0
+    [PostalBar::Full, PostalBar::Full, PostalBar::Tracker],          // 1
+    [PostalBar::Full, PostalBar::Descender, PostalBar::Ascender],    // 2
+    [PostalBar::Descender, PostalBar::Full, PostalBar::Ascender],    // 3
+    [PostalBar::Full, PostalBar::Ascender, PostalBar::Descender],    // 4
+    [PostalBar::Full, PostalBar::Tracker, PostalBar::Full],          // 5
+    [PostalBar::Ascender, PostalBar::Full, PostalBar::Descender],    // 6
+    [PostalBar::Descender, PostalBar::Tracker, PostalBar::Full],     // 7
+    [PostalBar::Descender, PostalBar::Ascender, PostalBar::Full],    // 8
+    [PostalBar::Ascender, PostalBar::Descender, PostalBar::Full],    // 9
+    [PostalBar::Tracker, PostalBar::Full, PostalBar::Tracker],       // 10 (-)
+    [PostalBar::Descender, PostalBar::Ascender, PostalBar::Ascender], // 11 (CC1)
+    [PostalBar::Ascender, PostalBar::Descender, PostalBar::Ascender], // 12 (CC2)
+    [PostalBar::Ascender, PostalBar::Ascender, PostalBar::Descender], // 13 (CC3)
+    [PostalBar::Tracker, PostalBar::Tracker, PostalBar::Full],       // 14 (CC4)
+    [PostalBar::Tracker, PostalBar::Full, PostalBar::Ascender],      // 15 (CC5)
+    [PostalBar::Tracker, PostalBar::Full, PostalBar::Descender],     // 16 (CC6)
+    [PostalBar::Ascender, PostalBar::Full, PostalBar::Tracker],      // 17 (CC7)
+    [PostalBar::Descender, PostalBar::Full, PostalBar::Tracker],     // 18 (CC8)
+];
+
+pub fn encode_japan_post(raw: &str) -> Result<PostalEncoded, String> {
+    let cleaned: String = raw
+        .trim()
+        .to_uppercase()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if cleaned.is_empty() {
+        return Err("Japan Post requires postcode/address characters (0-9, A-Z, '-')".into());
+    }
+
+    let mut codes: Vec<usize> = Vec::with_capacity(21);
+    for ch in cleaned.chars() {
+        match ch {
+            '0'..='9' => codes.push((ch as u8 - b'0') as usize),
+            '-' => codes.push(10),
+            'A'..='J' => {
+                codes.push(11);
+                codes.push((ch as u8 - b'A') as usize);
+            }
+            'K'..='T' => {
+                codes.push(12);
+                codes.push((ch as u8 - b'K') as usize);
+            }
+            'U'..='Z' => {
+                codes.push(13);
+                codes.push((ch as u8 - b'U') as usize);
+            }
+            _ => {
+                return Err(format!(
+                    "Invalid Japan Post character '{}' (allowed: 0-9, A-Z, '-')",
+                    ch
+                ))
+            }
+        }
+    }
+
+    if codes.len() > 20 {
+        return Err(format!(
+            "Japan Post exceeds 20-code capacity (got {} codes; letters A-Z use 2 codes each)",
+            codes.len()
+        ));
+    }
+    while codes.len() < 20 {
+        codes.push(14); // CC4 pad
+    }
+
+    let sum: usize = codes.iter().sum();
+    let cd = (19 - (sum % 19)) % 19;
+    codes.push(cd);
+
+    let mut bars = Vec::with_capacity(2 + codes.len() * 3 + 2);
+    bars.push(PostalBar::Full);
+    bars.push(PostalBar::Descender);
+    for c in codes {
+        bars.extend_from_slice(&JAPAN_POST_BARS[c]);
+    }
+    bars.push(PostalBar::Descender);
+    bars.push(PostalBar::Full);
+
+    Ok(PostalEncoded {
+        bars,
+        bar_width_mm: 0.60,
+        pitch_mm: 1.20,
+        nominal_height_mm: 3.6,
+        normalized: cleaned,
+        warning: None,
+    })
+}
+
 pub fn fix_postal_data(symbology: &str, raw: &str) -> Option<String> {
     match symbology {
         "rm4scc" => {
@@ -650,6 +743,14 @@ pub fn fix_postal_data(symbology: &str, raw: &str) -> Option<String> {
                 d[1] = 1;
             }
             Some(d.iter().map(|&b| (b'0' + b) as char).collect())
+        }
+        "japan-post" => {
+            let s: String = raw
+                .to_uppercase()
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+                .collect();
+            Some(if s.is_empty() { "1000001-1-1-1".into() } else { s })
         }
         _ => None,
     }

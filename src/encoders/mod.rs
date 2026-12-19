@@ -17,6 +17,76 @@ pub fn auto_fix_for(cfg: &BarcodeConfig) -> Option<String> {
         .or_else(|| twod::fix_twod_data(s, &cfg.data))
 }
 
+/// Fixed length for GS1 Application Identifiers (returns `None` for variable-length AIs requiring FNC1/GS).
+pub fn gs1_fixed_ai_len(ai: &str) -> Option<usize> {
+    match ai {
+        "00" => Some(18),
+        "01" | "02" | "03" => Some(14),
+        "04" => Some(16),
+        "11" | "12" | "13" | "14" | "15" | "16" | "17" => Some(6),
+        "20" => Some(2),
+        "410" | "411" | "412" | "413" | "414" | "415" | "416" | "417" => Some(13),
+        _ if ai.len() == 4
+            && ai.starts_with('3')
+            && matches!(ai.as_bytes()[1], b'1'..=b'6')
+            && ai.chars().all(|c| c.is_ascii_digit()) =>
+        {
+            Some(6)
+        }
+        _ => None,
+    }
+}
+
+/// Validates a GS1 Application Identifier and its value (length, numeric/date format, and GTIN/SSCC check digits).
+/// Returns `Ok(Some(warning))` for non-fatal advisories or `Err(msg)` for invalid GS1 data.
+pub fn validate_gs1_ai(ai: &str, val: &str) -> Result<Option<String>, String> {
+    if ai.len() < 2 || ai.len() > 4 || !ai.chars().all(|c| c.is_ascii_digit()) {
+        return Err(format!("Invalid GS1 Application Identifier '({})'", ai));
+    }
+    if val.is_empty() {
+        return Err(format!("Empty value for GS1 AI ({})", ai));
+    }
+    if let Some(fixed_len) = gs1_fixed_ai_len(ai) {
+        if val.len() != fixed_len {
+            return Err(format!(
+                "GS1 AI ({}) requires {} characters (got {})",
+                ai,
+                fixed_len,
+                val.len()
+            ));
+        }
+        if !val.chars().all(|c| c.is_ascii_digit()) {
+            return Err(format!("GS1 AI ({}) requires numeric digits only", ai));
+        }
+    }
+    // Date format validation (YYMMDD) for GS1 date AIs
+    if matches!(ai, "11" | "12" | "13" | "15" | "16" | "17") {
+        let mm: u32 = val[2..4].parse().unwrap_or(0);
+        let dd: u32 = val[4..6].parse().unwrap_or(99);
+        if !(1..=12).contains(&mm) || dd > 31 || (dd == 0 && !matches!(ai, "15" | "17")) {
+            return Err(format!(
+                "GS1 AI ({}) date '{}' must be valid YYMMDD (MM 01-12, DD 01-31)",
+                ai, val
+            ));
+        }
+    }
+    // Check digit validation for SSCC-18 (AI 00) and GTIN-14 (AI 01, 02)
+    if matches!(ai, "00" | "01" | "02") {
+        let d = retail::clean_digits(val);
+        let n = d.len();
+        let exp = retail::gs1_mod10_check_digit(&d[..n - 1]);
+        if d[n - 1] != exp {
+            return Err(format!(
+                "GS1 AI ({}) check digit mismatch: got {}, expected {}",
+                ai,
+                d[n - 1],
+                exp
+            ));
+        }
+    }
+    Ok(None)
+}
+
 /// Coalesces adjacent `bar_kind` modules into merged horizontal runs `[start_mod, len_mod]`
 fn merge_module_runs(modules: &[u8], target_kind: u8) -> Vec<(usize, usize)> {
     let mut runs = Vec::new();
@@ -208,15 +278,20 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             crop_marks,
             normalized_data: enc.normalized,
             warning: enc.warning,
+            logo_box: None,
         });
     }
 
     // 2. Check if Postal 4-state / height-modulated
-    if matches!(sym, "rm4scc" | "kix" | "australian-post" | "usps-postnet" | "usps-planet" | "usps-onecode") {
+    if matches!(
+        sym,
+        "rm4scc" | "kix" | "australian-post" | "japan-post" | "usps-postnet" | "usps-planet" | "usps-onecode"
+    ) {
         let enc = match sym {
             "rm4scc" => postal::encode_rm4scc(&cfg.data)?,
             "kix" => postal::encode_kix(&cfg.data)?,
             "australian-post" => postal::encode_australian_post(&cfg.data)?,
+            "japan-post" => postal::encode_japan_post(&cfg.data)?,
             "usps-postnet" => postal::encode_postnet(&cfg.data)?,
             "usps-planet" => postal::encode_planet(&cfg.data)?,
             "usps-onecode" => postal::encode_usps_onecode(&cfg.data)?,
@@ -338,6 +413,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             crop_marks,
             normalized_data: enc.normalized,
             warning: enc.warning,
+            logo_box: None,
         });
     }
 
@@ -465,16 +541,26 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             crop_marks,
             normalized_data: enc.normalized,
             warning: enc.warning,
+            logo_box: None,
         });
     }
 
-    // 4. Check if 2D Matrix / Stacked (QR, Wi-Fi QR, vCard QR, EPC QR, DataMatrix, GS1 DataMatrix, Aztec, PDF-417)
+    // 4. Check if 2D Matrix / Stacked (QR, Micro QR, Wi-Fi QR, vCard QR, EPC QR, DataMatrix, GS1 DataMatrix, Aztec, PDF-417)
     if matches!(
         sym,
-        "qr-code" | "wifi-qr" | "qr-vcard" | "epc-qr" | "datamatrix" | "gs1-datamatrix" | "aztec" | "pdf-417"
+        "qr-code"
+            | "micro-qr"
+            | "wifi-qr"
+            | "qr-vcard"
+            | "epc-qr"
+            | "datamatrix"
+            | "gs1-datamatrix"
+            | "aztec"
+            | "pdf-417"
     ) {
         let mat = match sym {
             "qr-code" | "wifi-qr" | "qr-vcard" | "epc-qr" => twod::encode_qr_variant(cfg)?,
+            "micro-qr" => twod::encode_micro_qr(&cfg.data, &cfg.ec_level)?,
             "datamatrix" => twod::encode_datamatrix_variant(&cfg.data, false)?,
             "gs1-datamatrix" => twod::encode_datamatrix_variant(&cfg.data, true)?,
             "aztec" => twod::encode_aztec(&cfg.data, &cfg.ec_level)?,
@@ -515,6 +601,14 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             });
             cursor_y += 1.0 * scale;
         }
+
+        let matrix_top_y = cursor_y;
+        let logo_box = mat.logo_box_modules.map(|(start, cut)| RectMm {
+            x: q_left + (start as f64) * mod_w,
+            y: matrix_top_y + (start as f64) * mod_h,
+            w: (cut as f64) * mod_w,
+            h: (cut as f64) * mod_h,
+        });
 
         let mut bars = Vec::new();
         for r in 0..mat.height {
@@ -569,19 +663,25 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             crop_marks,
             normalized_data: mat.normalized,
             warning: mat.warning,
+            logo_box,
         });
     }
 
-    // 5. Industrial Linear 1D (Code-128, GS1-128, Code-39, Code-93, Codabar, ITF, ITF-14, Pharmacode, BC412)
+    // 5. Industrial Linear 1D (Code-128, GS1-128, Code-39, Code-39 Full ASCII, Code-93, Code-11, Codabar, MSI, ITF, Standard 2 of 5, ITF-14, Pharmacode, Telepen, BC412)
     let enc = match sym {
         "code-128" => industrial::encode_code128(&cfg.data, &cfg.code_set, cfg.light_margin_indicator)?,
         "gs1-128" => industrial::encode_gs1_128(&cfg.data)?,
         "code-39" => industrial::encode_code39(&cfg.data, cfg.include_checksum)?,
+        "code-39-ascii" => industrial::encode_code39_full_ascii(&cfg.data, cfg.include_checksum)?,
         "code-93" => industrial::encode_code93(&cfg.data)?,
+        "code-11" => industrial::encode_code11(&cfg.data, cfg.include_checksum)?,
         "codabar" => industrial::encode_codabar(&cfg.data)?,
+        "msi" => industrial::encode_msi(&cfg.data, cfg.include_checksum)?,
         "interleaved-2of5" => industrial::encode_itf(&cfg.data, cfg.include_checksum)?,
+        "standard-2of5" => industrial::encode_standard_2of5(&cfg.data, cfg.include_checksum)?,
         "itf-14" => industrial::encode_itf14(&cfg.data, cfg.bearer_bars)?,
         "pharmacode" => industrial::encode_pharmacode(&cfg.data)?,
+        "telepen" => industrial::encode_telepen(&cfg.data)?,
         "bc412" => industrial::encode_bc412(&cfg.data, cfg.include_checksum)?,
         _ => return Err(format!("Unsupported symbology '{}'", sym)),
     };
@@ -725,5 +825,113 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
         crop_marks,
         normalized_data: enc.normalized,
         warning: enc.warning,
+        logo_box: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{all_symbologies, BarcodeConfig};
+
+    fn cfg_for(sym: &str, data: &str) -> BarcodeConfig {
+        let mut cfg = BarcodeConfig::default();
+        cfg.symbology = sym.into();
+        cfg.data = data.into();
+        cfg
+    }
+
+    #[test]
+    fn all_registered_symbologies_encode_default_data() {
+        for meta in all_symbologies() {
+            let mut cfg = BarcodeConfig::default();
+            cfg.symbology = meta.id.clone();
+            cfg.data = meta.default_data.clone();
+            cfg.addon = meta.default_addon.clone();
+            let res = build_geometry(&cfg);
+            assert!(
+                res.is_ok(),
+                "Default data for '{}' failed: {:?}",
+                meta.id,
+                res.err()
+            );
+            let geom = res.unwrap();
+            assert!(geom.width_mm > 0.0 && geom.height_mm > 0.0);
+            assert!(!geom.bars.is_empty());
+        }
+    }
+
+    #[test]
+    fn retail_check_digits_and_warnings() {
+        // 12-digit EAN-13 calculates check digit and emits notice
+        let ean12 = build_geometry(&cfg_for("ean-13", "885720070755")).unwrap();
+        assert_eq!(ean12.normalized_data, "8857200707558");
+        assert!(ean12.warning.is_some());
+
+        // Invalid check digit rejected
+        assert!(build_geometry(&cfg_for("ean-13", "8857200707559")).is_err());
+
+        // Invalid UPC-E 6-digit form (last digit 3 with 3rd digit <= 2) rejected
+        assert!(build_geometry(&cfg_for("upc-e", "121453")).is_err());
+        assert!(build_geometry(&cfg_for("upc-e", "123453")).is_ok());
+    }
+
+    #[test]
+    fn new_1d_and_postal_symbologies() {
+        assert!(build_geometry(&cfg_for("code-11", "12345-6789")).is_ok());
+        assert!(build_geometry(&cfg_for("code-11", "123A")).is_err());
+
+        assert!(build_geometry(&cfg_for("msi", "12345678")).is_ok());
+        assert!(build_geometry(&cfg_for("msi", "12AB")).is_err());
+
+        assert!(build_geometry(&cfg_for("standard-2of5", "12345678")).is_ok());
+        assert!(build_geometry(&cfg_for("standard-2of5", "")).is_err());
+
+        assert!(build_geometry(&cfg_for("telepen", "Telepen_123!")).is_ok());
+        assert!(build_geometry(&cfg_for("telepen", "สวัสดี")).is_err());
+
+        assert!(build_geometry(&cfg_for("code-39-ascii", "Hello-World! 123")).is_ok());
+        assert!(build_geometry(&cfg_for("code-39", "Hello")).is_ok()); // standard Code 39 uppercases
+
+        assert!(build_geometry(&cfg_for("japan-post", "1000001-1-1-1")).is_ok());
+        assert!(build_geometry(&cfg_for("japan-post", "123456789012345678901")).is_err());
+    }
+
+    #[test]
+    fn micro_qr_versions_and_capacity() {
+        // M1 Numeric
+        let m1 = twod::encode_micro_qr("12345", "L").unwrap();
+        assert_eq!(m1.width, 11);
+        assert_eq!(m1.quiet_modules, 2);
+
+        // M2/M3 Alphanumeric
+        let m3 = twod::encode_micro_qr("ABC-123", "M").unwrap();
+        assert!(m3.width == 13 || m3.width == 15);
+
+        // M3 Byte
+        let m3_byte = twod::encode_micro_qr("hello!", "L").unwrap();
+        assert_eq!(m3_byte.width, 15);
+
+        // M4 Byte
+        let m4 = twod::encode_micro_qr("hello_world!", "L").unwrap();
+        assert_eq!(m4.width, 17);
+
+        // Overflow rejected cleanly
+        assert!(twod::encode_micro_qr("This string is way too long for Micro QR", "L").is_err());
+    }
+
+    #[test]
+    fn gs1_validation_and_unicode_qr() {
+        // Valid GS1-128 and GS1 DataMatrix
+        assert!(build_geometry(&cfg_for("gs1-128", "(01)08857200707558(17)271231(10)LOT01")).is_ok());
+        assert!(build_geometry(&cfg_for("gs1-datamatrix", "(01)08857200707558(17)271231(10)LOT01")).is_ok());
+
+        // Bad GTIN-14 check digit
+        assert!(build_geometry(&cfg_for("gs1-128", "(01)08857200707559")).is_err());
+        // Bad date (month 13)
+        assert!(build_geometry(&cfg_for("gs1-datamatrix", "(01)08857200707558(17)271331")).is_err());
+
+        // Thai & Emoji UTF-8 in QR Code
+        assert!(build_geometry(&cfg_for("qr-code", "ทดสอบภาษาไทย 🚀")).is_ok());
+    }
 }

@@ -3,31 +3,102 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Renders one supersampled RGBA square icon of `size x size`
-fn render_icon_rgba(size: u32) -> Vec<u8> {
+fn parse_hex_rgb(s: &str, fallback: [u8; 3]) -> [u8; 3] {
+    let h = s.trim().trim_start_matches('#');
+    if h.len() == 6 {
+        if let (Ok(r), Ok(g), Ok(b)) = (
+            u8::from_str_radix(&h[0..2], 16),
+            u8::from_str_radix(&h[2..4], 16),
+            u8::from_str_radix(&h[4..6], 16),
+        ) {
+            return [r, g, b];
+        }
+    }
+    fallback
+}
+
+fn extract_attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let pat = format!("{}=\"", name);
+    let start = tag.find(&pat)? + pat.len();
+    let end = tag[start..].find('"')?;
+    Some(&tag[start..start + end])
+}
+
+/// Parses rect and M-h-v-h-z path primitives from assets/app.svg into `(x, y, w, h, rgb)`
+fn parse_svg_rects(svg: &str) -> (f64, f64, f64, f64, Vec<(f64, f64, f64, f64, [u8; 3])>) {
+    let mut vb_x = 0.0_f64;
+    let mut vb_y = 0.0_f64;
+    let mut vb_w = 24.0_f64;
+    let mut vb_h = 24.0_f64;
+    if let Some(vb) = extract_attr(svg, "viewBox") {
+        let nums: Vec<f64> = vb.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+        if nums.len() == 4 && nums[2] > 0.0 && nums[3] > 0.0 {
+            vb_x = nums[0];
+            vb_y = nums[1];
+            vb_w = nums[2];
+            vb_h = nums[3];
+        }
+    }
+
+    let mut rects = Vec::new();
+    let mut pos = 0;
+    while let Some(rel) = svg[pos..].find('<') {
+        let start = pos + rel;
+        let Some(end_rel) = svg[start..].find('>') else { break };
+        let tag = &svg[start..start + end_rel + 1];
+        pos = start + end_rel + 1;
+
+        if tag.starts_with("<rect ") {
+            let x = extract_attr(tag, "x").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+            let y = extract_attr(tag, "y").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+            let w = extract_attr(tag, "width").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+            let h = extract_attr(tag, "height").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+            let fill = extract_attr(tag, "fill").unwrap_or("#000000");
+            if fill != "none" && w > 0.0 && h > 0.0 {
+                rects.push((x, y, w, h, parse_hex_rgb(fill, [0, 0, 0])));
+            }
+        } else if tag.starts_with("<path ") {
+            let fill = extract_attr(tag, "fill").unwrap_or("#000000");
+            if fill == "none" {
+                continue;
+            }
+            let rgb = parse_hex_rgb(fill, [0, 0, 0]);
+            if let Some(d) = extract_attr(tag, "d") {
+                for seg in d.split('M').skip(1) {
+                    let s = seg.trim();
+                    let Some(h_idx) = s.find('h') else { continue };
+                    let xy: Vec<f64> = s[..h_idx]
+                        .split(|c: char| c == ' ' || c == ',')
+                        .filter(|p| !p.is_empty())
+                        .filter_map(|p| p.parse().ok())
+                        .collect();
+                    let rest = &s[h_idx + 1..];
+                    let Some(v_idx) = rest.find('v') else { continue };
+                    let rw: f64 = match rest[..v_idx].trim().parse() {
+                        Ok(v) => v,
+                        Err(_) => continue,
+                    };
+                    let after_v = &rest[v_idx + 1..];
+                    let end_v = after_v.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(after_v.len());
+                    let rh: f64 = match after_v[..end_v].trim().parse() {
+                        Ok(v) => v,
+                        Err(_) => continue,
+                    };
+                    if xy.len() >= 2 && rw > 0.0 && rh > 0.0 {
+                        rects.push((xy[0], xy[1], rw, rh, rgb));
+                    }
+                }
+            }
+        }
+    }
+    (vb_x, vb_y, vb_w, vb_h, rects)
+}
+
+/// Renders one supersampled RGBA square icon of `size x size` from `assets/app.svg`
+fn render_icon_rgba_from_svg(size: u32, vb_x: f64, vb_y: f64, vb_w: f64, vb_h: f64, rects: &[(f64, f64, f64, f64, [u8; 3])]) -> Vec<u8> {
     let mut rgba = vec![0u8; (size * size * 4) as usize];
     let s = size as f64;
-    let ss = 4; // 4x4 supersampling for razor-sharp anti-aliased edges
-
-    // Normalized barcode bar intervals inside [0.22, 0.78]
-    let bars: &[(f64, f64, bool)] = &[
-        (0.215, 0.250, true),  // left guard 1
-        (0.275, 0.305, true),  // left guard 2
-        (0.345, 0.395, false), // bar
-        (0.425, 0.455, false), // thin bar
-        (0.485, 0.515, true),  // center guard
-        (0.545, 0.605, false), // thick bar
-        (0.635, 0.665, false), // thin bar
-        (0.700, 0.730, true),  // right guard 1
-        (0.755, 0.790, true),  // right guard 2
-    ];
-
-    let sd_round_rect = |px: f64, py: f64, cx: f64, cy: f64, hw: f64, hh: f64, r: f64| -> f64 {
-        let qx = (px - cx).abs() - hw + r;
-        let qy = (py - cy).abs() - hh + r;
-        let out = (qx.max(0.0).hypot(qy.max(0.0))) + qx.max(qy).min(0.0) - r;
-        out
-    };
+    let ss = 4;
 
     for y in 0..size {
         for x in 0..size {
@@ -38,68 +109,21 @@ fn render_icon_rgba(size: u32) -> Vec<u8> {
 
             for sy in 0..ss {
                 for sx in 0..ss {
-                    let u = (x as f64 + (sx as f64 + 0.5) / ss as f64) / s;
-                    let v = (y as f64 + (sy as f64 + 0.5) / ss as f64) / s;
+                    let u = vb_x + ((x as f64 + (sx as f64 + 0.5) / ss as f64) / s) * vb_w;
+                    let v = vb_y + ((y as f64 + (sy as f64 + 0.5) / ss as f64) / s) * vb_h;
 
-                    // Outer rounded squircle badge
-                    let d_outer = sd_round_rect(u, v, 0.5, 0.5, 0.455, 0.455, 0.21);
-                    if d_outer > 0.0 {
-                        continue;
-                    }
-
-                    // Smooth gradient: Sky #0EA5E9 (14,165,233) -> Ocean #0284C7 -> Deep #0369A1 (3,105,161)
-                    let t = ((v - 0.04) / 0.92).clamp(0.0, 1.0);
-                    let mut cr = 14.0 * (1.0 - t) + 2.0 * t;
-                    let mut cg = 165.0 * (1.0 - t) + 98.0 * t;
-                    let mut cb = 233.0 * (1.0 - t) + 161.0 * t;
-
-                    // Subtle top-inner rim highlight
-                    if d_outer > -0.022 && v < 0.35 {
-                        cr = cr * 0.75 + 255.0 * 0.25;
-                        cg = cg * 0.75 + 255.0 * 0.25;
-                        cb = cb * 0.75 + 255.0 * 0.25;
-                    }
-
-                    // Inner white barcode card shadow
-                    let d_shadow = sd_round_rect(u, v - 0.022, 0.5, 0.5, 0.355, 0.295, 0.085);
-                    if d_shadow <= 0.0 {
-                        cr *= 0.72;
-                        cg *= 0.72;
-                        cb *= 0.76;
-                    }
-
-                    // Inner crisp white barcode card
-                    let d_card = sd_round_rect(u, v, 0.5, 0.5, 0.355, 0.295, 0.085);
-                    if d_card <= 0.0 {
-                        cr = 255.0;
-                        cg = 255.0;
-                        cb = 255.0;
-
-                        // Barcode bars inside card
-                        for &(x0, x1, is_guard) in bars {
-                            let y_bot = if is_guard { 0.725 } else { 0.655 };
-                            if u >= x0 && u <= x1 && v >= 0.275 && v <= y_bot {
-                                cr = 15.0;
-                                cg = 23.0;
-                                cb = 42.0;
-                                break;
-                            }
-                        }
-
-                        // Small human-readable dots/pills under non-guard bars
-                        if v >= 0.688 && v <= 0.725 {
-                            if (u >= 0.345 && u <= 0.455) || (u >= 0.545 && u <= 0.665) {
-                                cr = 2.0;
-                                cg = 132.0;
-                                cb = 199.0;
-                            }
+                    let mut hit: Option<[u8; 3]> = None;
+                    for &(rx, ry, rw, rh, rgb) in rects {
+                        if u >= rx && u <= rx + rw && v >= ry && v <= ry + rh {
+                            hit = Some(rgb);
                         }
                     }
-
-                    r_acc += cr;
-                    g_acc += cg;
-                    b_acc += cb;
-                    a_acc += 255.0;
+                    if let Some(rgb) = hit {
+                        r_acc += rgb[0] as f64;
+                        g_acc += rgb[1] as f64;
+                        b_acc += rgb[2] as f64;
+                        a_acc += 255.0;
+                    }
                 }
             }
 
@@ -107,7 +131,6 @@ fn render_icon_rgba(size: u32) -> Vec<u8> {
             let idx = ((y * size + x) * 4) as usize;
             let alpha = (a_acc / samples).round().clamp(0.0, 255.0);
             if alpha > 0.0 {
-                // Un-premultiply color by coverage so edge pixels don't darken
                 let cov = a_acc / 255.0;
                 rgba[idx] = (r_acc / cov).round().clamp(0.0, 255.0) as u8;
                 rgba[idx + 1] = (g_acc / cov).round().clamp(0.0, 255.0) as u8;
@@ -164,12 +187,14 @@ fn rgba_to_ico_dib(size: u32, rgba: &[u8]) -> Vec<u8> {
     dib
 }
 
-fn write_multi_size_ico(dest: &Path) {
+fn write_multi_size_ico(svg_path: &Path, dest: &Path) {
+    let svg = fs::read_to_string(svg_path).expect("Failed to read assets/app.svg");
+    let (vb_x, vb_y, vb_w, vb_h, rects) = parse_svg_rects(&svg);
     let sizes: &[u32] = &[16, 24, 32, 48, 64, 256];
     let frames: Vec<(u32, Vec<u8>)> = sizes
         .iter()
         .map(|&sz| {
-            let rgba = render_icon_rgba(sz);
+            let rgba = render_icon_rgba_from_svg(sz, vb_x, vb_y, vb_w, vb_h, &rects);
             (sz, rgba_to_ico_dib(sz, &rgba))
         })
         .collect();
@@ -221,6 +246,7 @@ fn find_rc_exe() -> Option<PathBuf> {
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=assets/app.svg");
 
     let build_date = Command::new("powershell")
         .args(["-NoProfile", "-Command", "Get-Date -Format yyyy-MM-dd"])
@@ -235,8 +261,9 @@ fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
 
+    let svg_path = manifest_dir.join("assets").join("app.svg");
     let ico_path = manifest_dir.join("assets").join("app.ico");
-    write_multi_size_ico(&ico_path);
+    write_multi_size_ico(&svg_path, &ico_path);
 
     let rc_path = out_dir.join("app.rc");
     let ico_escaped = ico_path.display().to_string().replace('\\', "\\\\");

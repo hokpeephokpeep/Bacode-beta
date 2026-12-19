@@ -65,4 +65,4 @@ cargo build --release
 
 ## Credits
 
-Created by **tonwtch** · Repository: [hokpeephokpeep/Bacode-beta](https://github.com/hokpeephokpeep/Bacode-beta)
+Created by **tonwtch** · Repository: [hokpeephokpeep/Barcode-beta](https://github.com/hokpeephokpeep/Barcode-beta)

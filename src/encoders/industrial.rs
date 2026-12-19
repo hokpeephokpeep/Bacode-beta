@@ -210,31 +210,6 @@ pub fn encode_code128(raw: &str, code_set: &str, light_margin: bool) -> Result<L
     })
 }
 
-fn is_fixed_length_gs1_ai(ai: &str) -> Option<usize> {
-    // Returns fixed value length if AI does NOT require an FNC1 separator per GS1 General Specifications
-    match ai {
-        "00" => Some(18),
-        "01" | "02" => Some(14),
-        "03" => Some(14),
-        "04" => Some(16),
-        "11" | "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19" => Some(6),
-        "20" => Some(2),
-        "41" => Some(13),
-        _ => {
-            if ai.len() >= 2 {
-                let p2 = &ai[0..2];
-                if matches!(p2, "31" | "32" | "33" | "34" | "35" | "36") && ai.len() == 4 {
-                    return Some(6);
-                }
-                if p2 == "41" && ai.len() == 3 {
-                    return Some(13);
-                }
-            }
-            None
-        }
-    }
-}
-
 pub fn encode_gs1_128(raw: &str) -> Result<LinearEncoded, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -253,30 +228,15 @@ pub fn encode_gs1_128(raw: &str) -> Result<LinearEncoded, String> {
             };
             let ai = ai.trim();
             let val = val.trim();
-            if ai.len() < 2 || ai.len() > 4 || !ai.chars().all(|c| c.is_ascii_digit()) {
-                return Err(format!("Invalid GS1 Application Identifier '({})'", ai));
-            }
-            if val.is_empty() {
-                return Err(format!("Empty value for GS1 AI ({})", ai));
-            }
-            if (ai == "01" || ai == "02") && val.len() == 14 && val.chars().all(|c| c.is_ascii_digit()) {
-                let d = clean_digits(val);
-                let exp = gs1_mod10_check_digit(&d[..13]);
-                if d[13] != exp {
-                    warning = Some(format!("AI ({}) GTIN-14 check digit is {}, expected {}", ai, d[13], exp));
-                }
-            }
-            if let Some(fixed_len) = is_fixed_length_gs1_ai(ai) {
-                if val.len() != fixed_len {
-                    warning = Some(format!("AI ({}) expects {} characters (got {})", ai, fixed_len, val.len()));
-                }
+            if let Some(w) = super::validate_gs1_ai(ai, val)? {
+                warning = Some(w);
             }
             tokens.extend_from_slice(ai.as_bytes());
             tokens.extend_from_slice(val.as_bytes());
             hri.push_str(&format!("({}){}", ai, val));
 
             let is_last = idx + 1 == parts.len();
-            if !is_last && is_fixed_length_gs1_ai(ai).is_none() {
+            if !is_last && super::gs1_fixed_ai_len(ai).is_none() {
                 tokens.push(0xFF); // Group Separator FNC1 after variable-length AI
             }
         }
@@ -560,9 +520,12 @@ pub fn encode_itf14(raw: &str, bearer_bars: bool) -> Result<LinearEncoded, Strin
         return Err("ITF-14 accepts numeric digits only (13 or 14 digits)".into());
     }
     let mut d = clean_digits(raw);
+    let mut calc_warn = None;
     if d.len() == 13 {
         let cd = gs1_mod10_check_digit(&d);
         d.push(cd);
+        let s: String = d.iter().map(|&x| (b'0' + x) as char).collect();
+        calc_warn = Some(format!("Calculated ITF-14 check digit '{}' -> encoded {}", cd, s));
     } else if d.len() == 14 {
         let exp = gs1_mod10_check_digit(&d[..13]);
         if d[13] != exp {
@@ -574,6 +537,7 @@ pub fn encode_itf14(raw: &str, bearer_bars: bool) -> Result<LinearEncoded, Strin
     let s: String = d.iter().map(|&x| (b'0' + x) as char).collect();
     let mut enc = encode_itf(&s, false)?;
     enc.has_bearer_frame = bearer_bars;
+    enc.warning = calc_warn;
     Ok(enc)
 }
 
@@ -687,6 +651,290 @@ pub fn encode_bc412(raw: &str, include_checksum: bool) -> Result<LinearEncoded, 
     })
 }
 
+/// Encode Full ASCII (Extended) Code 39 using standard Code 39 shift pairs ($, %, /, +)
+pub fn encode_code39_full_ascii(raw: &str, include_checksum: bool) -> Result<LinearEncoded, String> {
+    if raw.is_empty() {
+        return Err("Code-39 Full ASCII data cannot be empty".into());
+    }
+    let mut expanded = String::with_capacity(raw.len() * 2);
+    for b in raw.bytes() {
+        if b > 127 {
+            return Err(format!("Code-39 Full ASCII supports 7-bit ASCII (0..127) only; invalid byte 0x{:02X}", b));
+        }
+        match b {
+            0 => expanded.push_str("%U"),
+            1..=26 => {
+                expanded.push('$');
+                expanded.push((b'A' + (b - 1)) as char);
+            }
+            27..=31 => {
+                expanded.push('%');
+                expanded.push((b'A' + (b - 27)) as char);
+            }
+            b' ' | b'-' | b'.' | b'0'..=b'9' | b'A'..=b'Z' => expanded.push(b as char),
+            b'!'..=b',' | b'/' => {
+                expanded.push('/');
+                expanded.push((b'A' + (b - b'!')) as char);
+            }
+            b':' => expanded.push_str("/Z"),
+            b';'..=b'?' => {
+                expanded.push('%');
+                expanded.push((b'F' + (b - b';')) as char);
+            }
+            b'@' => expanded.push_str("%V"),
+            b'['..=b'_' => {
+                expanded.push('%');
+                expanded.push((b'K' + (b - b'[')) as char);
+            }
+            b'`' => expanded.push_str("%W"),
+            b'a'..=b'z' => {
+                expanded.push('+');
+                expanded.push((b'A' + (b - b'a')) as char);
+            }
+            b'{'..=b'~' => {
+                expanded.push('%');
+                expanded.push((b'P' + (b - b'{')) as char);
+            }
+            127 => expanded.push_str("%T"),
+            _ => unreachable!(),
+        }
+    }
+
+    let mut enc = encode_code39(&expanded, include_checksum)?;
+    enc.display_text = format!("*{}*", raw);
+    enc.normalized = raw.to_string();
+    Ok(enc)
+}
+
+// Code 11 (USD-8): 0-9, '-' and '*' start/stop
+const CODE11_PATTERNS: [&str; 12] = [
+    "11112", // 0
+    "21112", // 1
+    "12112", // 2
+    "22111", // 3
+    "11212", // 4
+    "21211", // 5
+    "12211", // 6
+    "11122", // 7
+    "21121", // 8
+    "21111", // 9
+    "11211", // - (10)
+    "11221", // * (Start/Stop)
+];
+
+pub fn encode_code11(raw: &str, include_checksum: bool) -> Result<LinearEncoded, String> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return Err("Code 11 data cannot be empty (allowed: 0-9 and '-')".into());
+    }
+    let mut vals: Vec<usize> = Vec::with_capacity(s.len() + 2);
+    for ch in s.chars() {
+        match ch {
+            '0'..='9' => vals.push((ch as u8 - b'0') as usize),
+            '-' => vals.push(10),
+            _ => return Err(format!("Invalid Code 11 character '{}' (allowed: 0-9 and '-')", ch)),
+        }
+    }
+    if include_checksum {
+        let mut c_sum = 0usize;
+        for (idx, &v) in vals.iter().rev().enumerate() {
+            c_sum += v * ((idx % 10) + 1);
+        }
+        vals.push(c_sum % 11);
+        if s.len() > 10 {
+            let mut k_sum = 0usize;
+            for (idx, &v) in vals.iter().rev().enumerate() {
+                k_sum += v * ((idx % 9) + 1);
+            }
+            vals.push(k_sum % 11);
+        }
+    }
+
+    let mut modules = Vec::new();
+    append_widths(&mut modules, CODE11_PATTERNS[11], true); // Start *
+    for v in vals {
+        modules.push(0);
+        append_widths(&mut modules, CODE11_PATTERNS[v], true);
+    }
+    modules.push(0);
+    append_widths(&mut modules, CODE11_PATTERNS[11], true); // Stop *
+
+    Ok(LinearEncoded {
+        modules,
+        quiet_zone_modules: 10,
+        display_text: s.to_string(),
+        normalized: s.to_string(),
+        has_bearer_frame: false,
+        warning: None,
+    })
+}
+
+// MSI / Plessey (numeric 0-9 with Modulo-10 Luhn checksum)
+pub fn encode_msi(raw: &str, include_checksum: bool) -> Result<LinearEncoded, String> {
+    if raw.chars().any(|c| !c.is_ascii_digit() && c != ' ' && c != '-') {
+        return Err("MSI / Plessey accepts numeric digits (0-9) only".into());
+    }
+    let mut d = clean_digits(raw);
+    if d.is_empty() {
+        return Err("MSI / Plessey data cannot be empty".into());
+    }
+    let display_norm: String = d.iter().map(|&b| (b'0' + b) as char).collect();
+    if include_checksum {
+        let mut sum = 0u32;
+        for (idx, &digit) in d.iter().rev().enumerate() {
+            if idx % 2 == 0 {
+                let doubled = (digit as u32) * 2;
+                sum += if doubled >= 10 { doubled - 9 } else { doubled };
+            } else {
+                sum += digit as u32;
+            }
+        }
+        let cd = ((10 - (sum % 10)) % 10) as u8;
+        d.push(cd);
+    }
+
+    let mut modules = Vec::new();
+    append_widths(&mut modules, "21", true); // Start
+    for &digit in &d {
+        for bit in (0..4).rev() {
+            if (digit >> bit) & 1 == 1 {
+                append_widths(&mut modules, "21", true);
+            } else {
+                append_widths(&mut modules, "12", true);
+            }
+        }
+    }
+    append_widths(&mut modules, "121", true); // Stop
+
+    Ok(LinearEncoded {
+        modules,
+        quiet_zone_modules: 10,
+        display_text: display_norm.clone(),
+        normalized: display_norm,
+        has_bearer_frame: false,
+        warning: None,
+    })
+}
+
+// Standard 2 of 5 / Industrial 2 of 5 (numeric 0-9, bars-only encoding)
+pub fn encode_standard_2of5(raw: &str, include_checksum: bool) -> Result<LinearEncoded, String> {
+    if raw.chars().any(|c| !c.is_ascii_digit() && c != ' ' && c != '-') {
+        return Err("Standard 2 of 5 accepts numeric digits (0-9) only".into());
+    }
+    let mut d = clean_digits(raw);
+    if d.is_empty() {
+        return Err("Standard 2 of 5 data cannot be empty".into());
+    }
+    if include_checksum {
+        let cd = gs1_mod10_check_digit(&d);
+        d.push(cd);
+    }
+    let norm: String = d.iter().map(|&b| (b'0' + b) as char).collect();
+
+    let mut modules = Vec::new();
+    // Start: 3,1, 3,1, 1,1
+    for &w in &[3usize, 3, 1] {
+        for _ in 0..w {
+            modules.push(1);
+        }
+        modules.push(0);
+    }
+    for &digit in &d {
+        for &w in &ITF_WEIGHTS[digit as usize] {
+            for _ in 0..w {
+                modules.push(1);
+            }
+            modules.push(0);
+        }
+    }
+    // Stop: 3,1, 1,1, 3
+    modules.extend_from_slice(&[1, 1, 1, 0, 1, 0, 1, 1, 1]);
+
+    Ok(LinearEncoded {
+        modules,
+        quiet_zone_modules: 10,
+        display_text: norm.clone(),
+        normalized: norm,
+        has_bearer_frame: false,
+        warning: None,
+    })
+}
+
+fn telepen_push_byte(modules: &mut Vec<u8>, byte7: u8) {
+    // 7 data bits LSB-first + even parity bit in MSB (bit 7)
+    let parity = (byte7.count_ones() % 2) as u8;
+    let b8 = (byte7 & 0x7F) | (parity << 7);
+    let mut bits = [0u8; 8];
+    for i in 0..8 {
+        bits[i] = (b8 >> i) & 1;
+    }
+
+    let mut i = 0;
+    while i < 8 {
+        if bits[i] == 1 {
+            modules.extend_from_slice(&[1, 0]);
+            i += 1;
+        } else if i + 1 < 8 && bits[i + 1] == 0 {
+            modules.extend_from_slice(&[1, 1, 1, 0]);
+            i += 2;
+        } else {
+            // '0' followed by one or more '1's, terminated by '0'
+            let mut ones = 0usize;
+            let mut j = i + 1;
+            while j < 8 && bits[j] == 1 {
+                ones += 1;
+                j += 1;
+            }
+            if ones == 1 {
+                modules.extend_from_slice(&[1, 1, 1, 0, 0, 0]);
+            } else {
+                modules.extend_from_slice(&[1, 1, 1, 0]);
+                for _ in 0..(ones - 2) {
+                    modules.extend_from_slice(&[1, 0]);
+                }
+                modules.extend_from_slice(&[1, 0, 0, 0]);
+            }
+            i = j + 1; // consume closing '0'
+        }
+    }
+}
+
+// Telepen (Full 7-bit ASCII with even-parity bit & Modulo-127 checksum)
+pub fn encode_telepen(raw: &str) -> Result<LinearEncoded, String> {
+    if raw.is_empty() {
+        return Err("Telepen data cannot be empty".into());
+    }
+    let mut sum: u32 = 0;
+    for b in raw.bytes() {
+        if b > 127 {
+            return Err(format!("Telepen supports 7-bit ASCII (0..127) only; invalid byte 0x{:02X}", b));
+        }
+        sum += b as u32;
+    }
+    let chk = ((127 - (sum % 127)) % 127) as u8;
+
+    let mut modules = Vec::with_capacity((raw.len() + 3) * 16);
+    telepen_push_byte(&mut modules, b'_'); // Start '_' (0x5F)
+    for b in raw.bytes() {
+        telepen_push_byte(&mut modules, b);
+    }
+    telepen_push_byte(&mut modules, chk);
+    telepen_push_byte(&mut modules, b'z'); // Stop 'z' (0x7A)
+    // Trim trailing space after stop
+    if modules.last() == Some(&0) {
+        modules.pop();
+    }
+
+    Ok(LinearEncoded {
+        modules,
+        quiet_zone_modules: 10,
+        display_text: raw.to_string(),
+        normalized: raw.to_string(),
+        has_bearer_frame: false,
+        warning: None,
+    })
+}
+
 pub fn fix_industrial_data(symbology: &str, raw: &str, code_set: &str) -> Option<String> {
     match symbology {
         "code-128" => {
@@ -729,6 +977,22 @@ pub fn fix_industrial_data(symbology: &str, raw: &str, code_set: &str) -> Option
                 .filter(|c| CODE39_CHARS.contains(&(*c as u8)))
                 .collect();
             Some(if cleaned.is_empty() { "BARCODE".into() } else { cleaned })
+        }
+        "code-39-ascii" => {
+            let cleaned: String = raw.chars().filter(|&c| (c as u32) <= 127).collect();
+            Some(if cleaned.is_empty() { "Code-39 Full".into() } else { cleaned })
+        }
+        "code-11" => {
+            let cleaned: String = raw.chars().filter(|c| c.is_ascii_digit() || *c == '-').collect();
+            Some(if cleaned.is_empty() { "12345-6789".into() } else { cleaned })
+        }
+        "msi" | "standard-2of5" => {
+            let cleaned: String = raw.chars().filter(|c| c.is_ascii_digit()).collect();
+            Some(if cleaned.is_empty() { "12345678".into() } else { cleaned })
+        }
+        "telepen" => {
+            let cleaned: String = raw.chars().filter(|&c| (c as u32) <= 127).collect();
+            Some(if cleaned.is_empty() { "Telepen123".into() } else { cleaned })
         }
         "code-93" => {
             let cleaned: String = raw.chars().filter(|&c| (c as u32) <= 127).collect();

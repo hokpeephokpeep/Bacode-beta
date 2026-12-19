@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audit;
 mod drag;
 mod encoders;
 mod models;
@@ -40,7 +41,7 @@ fn def_theme() -> String { "light".into() }
 fn def_win_w() -> f64 { 1180.0 }
 fn def_win_h() -> f64 { 760.0 }
 fn def_dpi() -> f64 { 600.0 }
-fn def_font() -> String { "OCR-B".into() }
+fn def_font() -> String { "Default".into() }
 fn def_tab() -> String { "content".into() }
 fn def_cat() -> String { "All".into() }
 fn def_zoom() -> f64 { 3.5 }
@@ -191,67 +192,48 @@ fn save_history_to_disk(map: &HashMap<String, BarcodeConfig>) {
 }
 
 fn make_app_icon() -> Option<Icon> {
-    let size = 48u32;
-    let mut rgba = vec![0u8; (size * size * 4) as usize];
-    let s = size as f64;
-    let bars: &[(f64, f64, bool)] = &[
-        (0.215, 0.250, true),
-        (0.275, 0.305, true),
-        (0.345, 0.395, false),
-        (0.425, 0.455, false),
-        (0.485, 0.515, true),
-        (0.545, 0.605, false),
-        (0.635, 0.665, false),
-        (0.700, 0.730, true),
-        (0.755, 0.790, true),
-    ];
-    let sd_rr = |px: f64, py: f64, hw: f64, hh: f64, r: f64| -> f64 {
-        let qx = (px - 0.5).abs() - hw + r;
-        let qy = (py - 0.5).abs() - hh + r;
-        qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
-    };
-
-    for y in 0..size {
-        for x in 0..size {
-            let u = (x as f64 + 0.5) / s;
-            let v = (y as f64 + 0.5) / s;
-            let d_outer = sd_rr(u, v, 0.455, 0.455, 0.21);
-            if d_outer > 0.0 {
-                continue;
-            }
-            let t = ((v - 0.04) / 0.92).clamp(0.0, 1.0);
-            let mut cr = 14.0 * (1.0 - t) + 2.0 * t;
-            let mut cg = 165.0 * (1.0 - t) + 98.0 * t;
-            let mut cb = 233.0 * (1.0 - t) + 161.0 * t;
-
-            let d_card = sd_rr(u, v, 0.355, 0.295, 0.085);
-            if d_card <= 0.0 {
-                cr = 255.0;
-                cg = 255.0;
-                cb = 255.0;
-                for &(x0, x1, is_guard) in bars {
-                    let y_bot = if is_guard { 0.725 } else { 0.655 };
-                    if u >= x0 && u <= x1 && v >= 0.275 && v <= y_bot {
-                        cr = 15.0;
-                        cg = 23.0;
-                        cb = 42.0;
-                        break;
-                    }
-                }
-                if v >= 0.688 && v <= 0.725 && ((u >= 0.345 && u <= 0.455) || (u >= 0.545 && u <= 0.665)) {
-                    cr = 2.0;
-                    cg = 132.0;
-                    cb = 199.0;
-                }
-            }
-            let idx = ((y * size + x) * 4) as usize;
-            rgba[idx] = cr.round() as u8;
-            rgba[idx + 1] = cg.round() as u8;
-            rgba[idx + 2] = cb.round() as u8;
-            rgba[idx + 3] = 255;
+    let ico = include_bytes!("../assets/app.ico");
+    if ico.len() < 6 {
+        return None;
+    }
+    let count = u16::from_le_bytes([ico[4], ico[5]]) as usize;
+    let mut chosen: Option<(u32, usize)> = None;
+    for i in 0..count {
+        let base = 6 + i * 16;
+        if base + 16 > ico.len() {
+            break;
+        }
+        let w = if ico[base] == 0 { 256 } else { ico[base] as u32 };
+        let offset = u32::from_le_bytes([ico[base + 12], ico[base + 13], ico[base + 14], ico[base + 15]]) as usize;
+        if w == 48 {
+            chosen = Some((w, offset));
+            break;
+        }
+        if chosen.is_none() {
+            chosen = Some((w, offset));
         }
     }
-    Icon::from_rgba(rgba, size, size).ok()
+    let (w, offset) = chosen?;
+    let pixel_start = offset + 40; // skip BITMAPINFOHEADER
+    let pixel_len = (w * w * 4) as usize;
+    if pixel_start + pixel_len > ico.len() {
+        return None;
+    }
+    let dib = &ico[pixel_start..pixel_start + pixel_len];
+    let mut rgba = vec![0u8; pixel_len];
+    for y in 0..w as usize {
+        let src_row = (w as usize - 1 - y) * (w as usize) * 4;
+        let dst_row = y * (w as usize) * 4;
+        for x in 0..w as usize {
+            let s = src_row + x * 4;
+            let d = dst_row + x * 4;
+            rgba[d] = dib[s + 2];     // R
+            rgba[d + 1] = dib[s + 1]; // G
+            rgba[d + 2] = dib[s];     // B
+            rgba[d + 3] = dib[s + 3]; // A
+        }
+    }
+    Icon::from_rgba(rgba, w, w).ok()
 }
 
 fn build_json_response<T: Serialize>(payload: &T) -> Response<Cow<'static, [u8]>> {
@@ -326,26 +308,28 @@ fn sanitize_filename(s: &str) -> String {
     }
 }
 
-fn write_export_bytes(path: &PathBuf, format: &str, cfg: &BarcodeConfig) -> Result<(), String> {
+fn write_export_bytes(path: &PathBuf, format: &str, cfg: &BarcodeConfig) -> Result<models::PrepressReport, String> {
     let geom = encoders::build_geometry(cfg)?;
+    let report = render::inspect_export(&geom, cfg, format);
     match format {
         "svg" => {
             let svg = render::render_svg(&geom, cfg);
-            fs::write(path, svg.as_bytes()).map_err(|e| e.to_string())
+            fs::write(path, svg.as_bytes()).map_err(|e| e.to_string())?;
         }
         "pdf" => {
             let pdf = render::render_pdf(&geom, cfg);
-            fs::write(path, pdf).map_err(|e| e.to_string())
+            fs::write(path, pdf).map_err(|e| e.to_string())?;
         }
         "eps" => {
             let eps = render::render_eps(&geom, cfg);
-            fs::write(path, eps.as_bytes()).map_err(|e| e.to_string())
+            fs::write(path, eps.as_bytes()).map_err(|e| e.to_string())?;
         }
         _ => {
             let png = render::render_png(&geom, cfg)?;
-            fs::write(path, png).map_err(|e| e.to_string())
+            fs::write(path, png).map_err(|e| e.to_string())?;
         }
     }
+    Ok(report)
 }
 
 #[derive(Deserialize)]
@@ -455,7 +439,16 @@ fn run_cli(args: &[String]) -> i32 {
         assert!(pdf.starts_with(b"%PDF-1.4"));
         let eps = render::render_eps(&geom, &cfg);
         assert!(eps.starts_with("%!PS-Adobe-3.0 EPSF-3.0"));
-        println!("SELF_TEST_OK: All {} symbologies + SVG/PNG/PDF/EPS exporters verified.", syms.len());
+        let rep = audit::run_audit(&cfg, "pdf");
+        if !rep.release_gate.blocking_findings.is_empty() {
+            eprintln!("AUDIT_FAIL: {:?}", rep.release_gate.blocking_findings);
+            return 1;
+        }
+        println!(
+            "SELF_TEST_OK: All {} symbologies + SVG/PNG/PDF/EPS + 9-Role Audit ({} roles, 0 blocking) verified.",
+            syms.len(),
+            rep.agents.len()
+        );
         return 0;
     }
 
@@ -576,7 +569,8 @@ fn launch_gui() {
                             "version": env!("CARGO_PKG_VERSION"),
                             "buildDate": env!("BACODE_BUILD_DATE"),
                             "author": "tonwtch",
-                            "github": "https://github.com/hokpeephokpeep/Bacode-beta"
+                            "github": "https://github.com/hokpeephokpeep/Barcode-beta",
+                            "appSvg": fs::read_to_string("assets/app.svg").unwrap_or_else(|_| include_str!("../assets/app.svg").to_string())
                         }
                     })));
                 }
@@ -739,9 +733,10 @@ fn launch_gui() {
 
                                 if let Some(path) = picked {
                                     match write_export_bytes(&path, &ext, &req_data.config) {
-                                        Ok(_) => build_json_response(&serde_json::json!({
+                                        Ok(report) => build_json_response(&serde_json::json!({
                                             "ok": true,
-                                            "savedPath": path.display().to_string()
+                                            "savedPath": path.display().to_string(),
+                                            "prepress": report
                                         })),
                                         Err(e) => build_json_response(&serde_json::json!({
                                             "ok": false,
@@ -759,6 +754,22 @@ fn launch_gui() {
                         };
                         responder.respond(resp);
                     });
+                }
+                "audit" => {
+                    let resp = match serde_json::from_slice::<ExportReq>(&body) {
+                        Ok(req_data) => {
+                            let report = audit::run_audit(&req_data.config, &req_data.format);
+                            build_json_response(&serde_json::json!({
+                                "ok": true,
+                                "report": report
+                            }))
+                        }
+                        Err(e) => build_json_response(&serde_json::json!({
+                            "ok": false,
+                            "error": e.to_string()
+                        })),
+                    };
+                    responder.respond(resp);
                 }
                 "batch-export" => {
                     std::thread::spawn(move || {

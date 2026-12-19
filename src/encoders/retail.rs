@@ -249,6 +249,7 @@ pub fn encode_ean13(raw: &str, addon: &str, light_margin: bool) -> Result<Retail
     if d.len() == 12 {
         let cd = gs1_mod10_check_digit(&d);
         d.push(cd);
+        warning = Some(format!("Calculated EAN-13 check digit '{}' -> encoded {}", cd, digits_to_string(&d)));
     } else if d.len() == 13 {
         let expected = gs1_mod10_check_digit(&d[..12]);
         if d[12] != expected {
@@ -379,9 +380,11 @@ pub fn encode_ean8(raw: &str, light_margin: bool) -> Result<RetailEncoded, Strin
         return Err("EAN-8 accepts numeric digits only (7 or 8 digits)".into());
     }
     let mut d = clean_digits(raw);
+    let mut warning = None;
     if d.len() == 7 {
         let cd = gs1_mod10_check_digit(&d);
         d.push(cd);
+        warning = Some(format!("Calculated EAN-8 check digit '{}' -> encoded {}", cd, digits_to_string(&d)));
     } else if d.len() == 8 {
         let exp = gs1_mod10_check_digit(&d[..7]);
         if d[7] != exp {
@@ -439,7 +442,7 @@ pub fn encode_ean8(raw: &str, light_margin: bool) -> Result<RetailEncoded, Strin
         text_slots,
         top_header: None,
         normalized: s,
-        warning: None,
+        warning,
     })
 }
 
@@ -452,6 +455,7 @@ pub fn encode_upca(raw: &str, addon: &str, light_margin: bool) -> Result<RetailE
     if d.len() == 11 {
         let cd = gs1_mod10_check_digit(&d);
         d.push(cd);
+        warning = Some(format!("Calculated UPC-A check digit '{}' -> encoded {}", cd, digits_to_string(&d)));
     } else if d.len() == 12 {
         let exp = gs1_mod10_check_digit(&d[..11]);
         if d[11] != exp {
@@ -554,8 +558,12 @@ pub fn encode_upce(raw: &str, addon: &str, light_margin: bool) -> Result<RetailE
     let mut warning = None;
     let (ns, six, cd) = match d.len() {
         6 => {
+            if d[5] == 3 && d[2] <= 2 {
+                return Err("Invalid UPC-E form: when the 6th digit is 3, the 3rd digit must be 3-9".into());
+            }
             let upca11 = expand_upce_to_upca11(0, &d);
             let cd = gs1_mod10_check_digit(&upca11);
+            warning = Some(format!("Applied Number System 0 and check digit '{}' -> encoded 0{}{}", cd, digits_to_string(&d), cd));
             (0u8, d, cd)
         }
         7 => {
@@ -563,8 +571,12 @@ pub fn encode_upce(raw: &str, addon: &str, light_margin: bool) -> Result<RetailE
                 return Err("UPC-E number system (first digit) must be 0 or 1".into());
             }
             let six = d[1..7].to_vec();
+            if six[5] == 3 && six[2] <= 2 {
+                return Err("Invalid UPC-E form: when the last data digit is 3, the 3rd data digit must be 3-9".into());
+            }
             let upca11 = expand_upce_to_upca11(d[0], &six);
             let cd = gs1_mod10_check_digit(&upca11);
+            warning = Some(format!("Calculated UPC-E check digit '{}' -> encoded {}{}{}", cd, d[0], digits_to_string(&six), cd));
             (d[0], six, cd)
         }
         8 => {
@@ -572,6 +584,9 @@ pub fn encode_upce(raw: &str, addon: &str, light_margin: bool) -> Result<RetailE
                 return Err("UPC-E number system (first digit) must be 0 or 1".into());
             }
             let six = d[1..7].to_vec();
+            if six[5] == 3 && six[2] <= 2 {
+                return Err("Invalid UPC-E form: when the 6th data digit is 3, the 3rd data digit must be 3-9".into());
+            }
             let upca11 = expand_upce_to_upca11(d[0], &six);
             let exp = gs1_mod10_check_digit(&upca11);
             if d[7] != exp {

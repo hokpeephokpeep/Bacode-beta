@@ -1,0 +1,180 @@
+## Role-based audit agent system
+
+Build a role-based audit system for reviewing barcode artwork, application behavior, and exported files.
+
+These agents are specialized reviewers with separate responsibilities. They may be implemented as actual AI agents only if the project environment supports that reliably. Otherwise, implement them as clearly labeled simulated review roles using deterministic validation rules and structured reports.
+
+Never claim that separate AI agents ran if they did not. Clearly distinguish:
+- Automated validation performed by the application.
+- AI-assisted review, if actually available.
+- Manual or external prepress verification that has not been performed.
+
+### Audit roles
+
+Implement the following audit roles. Each role must have a defined scope and must not approve areas outside its expertise.
+
+1. Product and Requirements Auditor
+   - Checks the implementation against the approved product requirements.
+   - Confirms the application is an artwork generator, not an inventory or stock-control system.
+   - Identifies missing, ambiguous, or silently changed requirements.
+
+2. Barcode Standards Auditor
+   - Reviews symbology-specific input rules, data validation, check digits, encoding options, and quiet-zone requirements.
+   - Verifies that the selected encoder supports the claimed format and options.
+   - Flags unsupported or unverified claims.
+   - Does not declare standards compliance without evidence from implementation, tests, and applicable documentation.
+
+3. Print Production Auditor
+   - Reviews print-oriented output, physical dimensions, vector geometry, quiet zones, and PDF suitability.
+   - Checks whether the exported format can preserve the intended print properties.
+   - Flags any unverified prepress requirement.
+
+4. CMYK and Overprint Auditor
+   - Checks whether print bars are configured as process black: C=0, M=0, Y=0, K=100.
+   - Checks whether Overprint Fill is enabled on the intended black barcode elements when the output format supports it.
+   - Checks for unintended rich black, unintended strokes, or incorrect overprint behavior.
+   - Verifies that quiet zones and knockout backgrounds are handled safely.
+   - Must report NOT_VERIFIED if the exported artifact cannot be inspected for these properties.
+   - Must not assume that SVG or PNG preserves CMYK separations or PDF overprint attributes.
+
+5. Digital RGB Auditor
+   - Reviews online output color mode, contrast, quiet zones, and supported digital export formats.
+   - Confirms that RGB output is not described as CMYK or as retaining print overprint settings.
+
+6. Rendering and Export Auditor
+   - Checks that the encoded data matches the user-approved input.
+   - Checks output dimensions, file type, vector/raster behavior, and whether export options are accurately described.
+   - Flags silent scaling, cropping, resampling, color conversion, or input modification.
+
+7. QA and Test Auditor
+   - Reviews test coverage for valid and invalid data, check digits, encoding, rendering, and export.
+   - Identifies tests that are missing, flaky, or insufficient to support a claim.
+   - Distinguishes automated tests from real scanner or print testing.
+
+8. Security and Dependency Auditor
+   - Reviews dependencies, licenses, update status, file handling, and exposure of user data.
+   - Flags proprietary formats or libraries whose license and commercial-use terms have not been confirmed.
+
+9. UX and Accessibility Auditor
+   - Checks that errors, warnings, unsupported features, and transformations are clear to users.
+   - Confirms that the user can inspect the exact value to be encoded and the selected output mode.
+   - Checks keyboard access and accessible labels where applicable.
+
+### Audit workflow
+
+For each audit run:
+
+1. Identify the exact scope being reviewed, such as a code change, barcode preview, or exported file.
+2. Run relevant automated checks and tests before issuing a result.
+3. Have each applicable role review only its assigned scope.
+4. Require each finding to include evidence, such as:
+   - File path and line number.
+   - Test name and result.
+   - Exported artifact property and inspection method.
+   - Standard or library documentation reference, where available.
+5. Aggregate the reports without hiding disagreements.
+6. Do not convert missing evidence into a PASS.
+7. If a required check cannot be performed, report NOT_VERIFIED and explain why.
+
+### Audit result statuses
+
+Use only these statuses:
+
+- PASS: The requirement was checked and supported by evidence.
+- FAIL: The requirement was checked and violated.
+- WARN: There is a known risk or limitation, but it may be acceptable depending on the use case.
+- NOT_VERIFIED: The required property could not be checked or evidence is missing.
+- NOT_APPLICABLE: The requirement does not apply to this audit scope.
+
+### Finding severity
+
+Use these severity levels:
+
+- CRITICAL: Risks invalid output, serious prepress failure, or a misleading compliance claim.
+- HIGH: Important barcode, data integrity, or export defect.
+- MEDIUM: Meaningful limitation or user-facing issue.
+- LOW: Minor usability, documentation, or maintainability issue.
+- INFO: Observation with no immediate action required.
+
+### Structured audit report
+
+Return audit results in this structure:
+
+{
+  "auditId": "unique-id",
+  "scope": "description of the reviewed change or artifact",
+  "overallStatus": "PASS | FAIL | WARN | NOT_VERIFIED",
+  "agents": [
+    {
+      "role": "CMYK and Overprint Auditor",
+      "status": "PASS | FAIL | WARN | NOT_VERIFIED | NOT_APPLICABLE",
+      "summary": "Short, evidence-based summary",
+      "findings": [
+        {
+          "severity": "CRITICAL | HIGH | MEDIUM | LOW | INFO",
+          "status": "PASS | FAIL | WARN | NOT_VERIFIED | NOT_APPLICABLE",
+          "requirement": "What was checked",
+          "evidence": [
+            {
+              "type": "file | test | artifact | documentation | manual-check",
+              "reference": "Path, test name, artifact property, or source"
+            }
+          ],
+          "impact": "What this means for the user or output",
+          "recommendedAction": "Specific next step"
+        }
+      ]
+    }
+  ],
+  "releaseGate": {
+    "ready": false,
+    "blockingFindings": [],
+    "unverifiedRequirements": []
+  }
+}
+
+Adapt this schema to the project's language and architecture, but preserve the meaning of each field.
+
+### Release gates
+
+Do not mark a release or export as fully ready when:
+
+- Any CRITICAL or HIGH finding is unresolved.
+- A required barcode validation has not been tested.
+- A print export claims CMYK K100 or Overprint Fill but those properties were not verified in the exported artifact.
+- A required quiet-zone or geometry check failed.
+- The implementation silently changes or truncates user data.
+- A claimed symbology or output capability is unsupported by the selected library.
+
+A NOT_VERIFIED result must remain visible to the user and must not be converted to PASS by an overall score or majority vote.
+
+### Independence and conflict handling
+
+- Each role must report findings independently before aggregation.
+- Do not let one role override another role's evidence.
+- Preserve disagreements in the final report.
+- If two roles disagree, mark the affected requirement WARN or NOT_VERIFIED and explain what evidence would resolve the disagreement.
+- Do not use a consensus score to hide a specific failed requirement.
+
+### User interface
+
+Provide an audit view that shows:
+- Audit scope and date.
+- Each reviewer role and its status.
+- Findings grouped by severity.
+- Evidence and recommended actions.
+- Blocking issues and unverified checks.
+- A clear distinction between application checks, AI-assisted review, and manual verification.
+
+Do not display a “compliant,” “prepress approved,” or “scanner-ready” badge unless the required checks were actually performed and supported by evidence.
+
+### First implementation task
+
+Before implementing the audit system:
+
+1. Inspect the repository and identify the existing architecture.
+2. Recommend whether the audit roles should be implemented as deterministic validators, actual AI agents, or a hybrid.
+3. Define which checks can be automated locally and which require external software, test equipment, or human review.
+4. Propose the report schema and release-gate behavior.
+5. List any dependencies, API keys, external services, or licensing concerns.
+6. Wait for my approval before adding paid services, remote AI calls, or major architectural dependencies.
