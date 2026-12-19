@@ -26,6 +26,126 @@ enum UserEvent {
     StartDrag(PathBuf),
 }
 
+fn prepare_custom_logo(path: &std::path::Path) -> Result<String, String> {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "svg" | "png" | "jpg" | "jpeg" => Ok(path.display().to_string()),
+        "ai" | "eps" => {
+            use std::collections::hash_map::DefaultHasher;
+            use std::hash::{Hash, Hasher};
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+            let cache_dir = std::env::temp_dir().join("bacode-studio-logos");
+            let _ = fs::create_dir_all(&cache_dir);
+            let mut hasher = DefaultHasher::new();
+            path.hash(&mut hasher);
+            if let Ok(meta) = fs::metadata(path) {
+                if let Ok(mtime) = meta.modified() {
+                    mtime.hash(&mut hasher);
+                }
+            }
+            let key = format!("{:016x}", hasher.finish());
+            let out_svg = cache_dir.join(format!("{}.svg", key));
+            let out_png = cache_dir.join(format!("{}.png", key));
+            if out_svg.exists() {
+                return Ok(out_svg.display().to_string());
+            }
+            if out_png.exists() {
+                return Ok(out_png.display().to_string());
+            }
+
+            // 1. Try Inkscape CLI
+            let inkscape_candidates = [
+                "inkscape",
+                r"C:\Program Files\Inkscape\bin\inkscape.exe",
+            ];
+            for bin in &inkscape_candidates {
+                if let Ok(st) = std::process::Command::new(bin)
+                    .arg(path)
+                    .arg("--export-plain-svg")
+                    .arg(format!("--export-filename={}", out_svg.display()))
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .status()
+                {
+                    if st.success() && out_svg.exists() {
+                        return Ok(out_svg.display().to_string());
+                    }
+                }
+            }
+
+            // 2. Try Ghostscript CLI
+            let gs_candidates = ["gswin64c", "gswin32c", "gs"];
+            for bin in &gs_candidates {
+                if let Ok(st) = std::process::Command::new(bin)
+                    .args([
+                        "-dSAFER",
+                        "-dBATCH",
+                        "-dNOPAUSE",
+                        "-dEPSCrop",
+                        "-sDEVICE=pngalpha",
+                        "-r300",
+                    ])
+                    .arg(format!("-sOutputFile={}", out_png.display()))
+                    .arg(path)
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .status()
+                {
+                    if st.success() && out_png.exists() {
+                        return Ok(out_png.display().to_string());
+                    }
+                }
+            }
+
+            // 3. For PDF-compatible .ai files, try Windows.Data.Pdf via PowerShell
+            let is_pdf_header = fs::read(path)
+                .map(|b| b.starts_with(b"%PDF-"))
+                .unwrap_or(false);
+            if is_pdf_header {
+                let ps_script = r#"
+param([string]$src, [string]$dst)
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Data.Pdf.PdfDocument, Windows.Data.Pdf, ContentType=WindowsRuntime]
+$null = [Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime]
+$null = [Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType=WindowsRuntime]
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+function Await($op, $t) { $m = $asTaskGeneric.MakeGenericMethod($t); $t2 = $m.Invoke($null, @($op)); $t2.Wait(); return $t2.Result }
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($src)) ([Windows.Storage.StorageFile])
+$pdf = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument])
+$page = $pdf.GetPage(0)
+$stream = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
+$opts = New-Object Windows.Data.Pdf.PdfPageRenderOptions
+$opts.DestinationWidth = 512
+$t = $page.RenderToStreamAsync($stream, $opts).AsTask()
+$t.Wait()
+$reader = New-Object System.IO.BinaryReader([System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream))
+$stream.Seek(0)
+$bytes = $reader.ReadBytes([int]$stream.Size)
+[System.IO.File]::WriteAllBytes($dst, $bytes)
+"#;
+                if let Ok(st) = std::process::Command::new("powershell")
+                    .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps_script])
+                    .arg(path)
+                    .arg(&out_png)
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .status()
+                {
+                    if st.success() && out_png.exists() {
+                        return Ok(out_png.display().to_string());
+                    }
+                }
+            }
+
+            Err("Unable to convert .ai/.eps file. Install Inkscape or Ghostscript, or export as SVG/PNG.".into())
+        }
+        _ => Err(format!("Unsupported logo format: .{}", ext)),
+    }
+}
+
 fn def_drag_format() -> String { "svg".into() }
 fn def_hotfolder() -> String {
     let local_base = std::env::var_os("LOCALAPPDATA")
@@ -483,7 +603,38 @@ fn main() {
 }
 
 #[inline(never)]
+fn acquire_single_instance_or_focus_existing() -> Option<windows::Win32::Foundation::HANDLE> {
+    use windows::core::w;
+    use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows::Win32::System::Threading::CreateMutexW;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+    };
+
+    unsafe {
+        let handle = CreateMutexW(None, false, w!("Local\\BacodeStudioSingleInstanceMutex")).ok()?;
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            if let Ok(hwnd) = FindWindowW(None, w!("Bacode Studio")) {
+                if !hwnd.is_invalid() {
+                    if IsIconic(hwnd).as_bool() {
+                        let _ = ShowWindow(hwnd, SW_RESTORE);
+                    } else {
+                        let _ = ShowWindow(hwnd, SW_SHOW);
+                    }
+                    let _ = SetForegroundWindow(hwnd);
+                }
+            }
+            return None;
+        }
+        Some(handle)
+    }
+}
+
+#[inline(never)]
 fn launch_gui() {
+    let Some(_single_instance_guard) = acquire_single_instance_or_focus_existing() else {
+        return;
+    };
     let presets_state = Arc::new(Mutex::new(load_presets()));
     let history_state = Arc::new(Mutex::new(load_history()));
     let settings_state = Arc::new(Mutex::new(load_settings()));
@@ -507,7 +658,8 @@ fn launch_gui() {
         }
     }
 
-    let window = wb.build(&event_loop).expect("Failed to create native window");
+    let window = Arc::new(wb.build(&event_loop).expect("Failed to create native window"));
+    let window_for_handler = Arc::clone(&window);
 
     let presets_for_handler = Arc::clone(&presets_state);
     let history_for_handler = Arc::clone(&history_state);
@@ -559,8 +711,14 @@ fn launch_gui() {
                         }
                     }
 
+                    let brand_logos: HashMap<String, String> = render::all_brand_logo_svgs()
+                        .into_iter()
+                        .map(|(k, v)| (k.to_string(), v))
+                        .collect();
+
                     responder.respond(build_json_response(&serde_json::json!({
                         "symbologies": syms,
+                        "brandLogos": brand_logos,
                         "presets": presets,
                         "history": history,
                         "settings": *settings_for_handler.lock().unwrap(),
@@ -710,6 +868,7 @@ fn launch_gui() {
                     responder.respond(resp);
                 }
                 "export" => {
+                    let win_for_dlg = Arc::clone(&window_for_handler);
                     std::thread::spawn(move || {
                         let resp = match serde_json::from_slice::<ExportReq>(&body) {
                             Ok(req_data) => {
@@ -727,6 +886,7 @@ fn launch_gui() {
                                     _ => "PNG Image",
                                 };
                                 let picked = rfd::FileDialog::new()
+                                    .set_parent(win_for_dlg.as_ref())
                                     .set_file_name(&default_name)
                                     .add_filter(filter_label, &[ext.as_str()])
                                     .save_file();
@@ -772,11 +932,12 @@ fn launch_gui() {
                     responder.respond(resp);
                 }
                 "batch-export" => {
+                    let win_for_dlg = Arc::clone(&window_for_handler);
                     std::thread::spawn(move || {
                         let resp = match serde_json::from_slice::<BatchExportReq>(&body) {
                             Ok(req_data) => {
                                 let ext = req_data.format.to_lowercase();
-                                if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+                                if let Some(folder) = rfd::FileDialog::new().set_parent(win_for_dlg.as_ref()).pick_folder() {
                                     let mut count = 0usize;
                                     for (idx, item) in req_data.items.iter().enumerate() {
                                         let mut c = req_data.config.clone();
@@ -838,10 +999,44 @@ fn launch_gui() {
                     *settings_for_handler.lock().unwrap() = def.clone();
                     responder.respond(build_json_response(&serde_json::json!({ "ok": true, "settings": def })));
                 }
+                "pick-logo" => {
+                    let win_for_dlg = Arc::clone(&window_for_handler);
+                    std::thread::spawn(move || {
+                        let picked = rfd::FileDialog::new()
+                            .set_parent(win_for_dlg.as_ref())
+                            .add_filter(
+                                "Logo Files (JPG, PNG, AI, SVG, EPS)",
+                                &["jpg", "jpeg", "png", "ai", "svg", "eps"],
+                            )
+                            .pick_file();
+                        let resp = if let Some(path) = picked {
+                            let label = path
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("Custom Logo")
+                                .to_string();
+                            match prepare_custom_logo(&path) {
+                                Ok(logo_path) => build_json_response(&serde_json::json!({
+                                    "ok": true,
+                                    "logo": logo_path,
+                                    "label": label
+                                })),
+                                Err(err) => build_json_response(&serde_json::json!({
+                                    "ok": false,
+                                    "error": err
+                                })),
+                            }
+                        } else {
+                            build_json_response(&serde_json::json!({ "ok": false, "cancelled": true }))
+                        };
+                        responder.respond(resp);
+                    });
+                }
                 "pick-hotfolder" => {
+                    let win_for_dlg = Arc::clone(&window_for_handler);
                     let settings_clone = Arc::clone(&settings_for_handler);
                     std::thread::spawn(move || {
-                        let resp = if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+                        let resp = if let Some(folder) = rfd::FileDialog::new().set_parent(win_for_dlg.as_ref()).pick_folder() {
                             let mut s = settings_clone.lock().unwrap();
                             s.hotfolder_path = folder.display().to_string();
                             save_settings_to_disk(&s);
@@ -934,7 +1129,7 @@ fn launch_gui() {
             }
         })
         .with_url("http://bacode.localhost/")
-        .build(&window)
+        .build(window.as_ref())
         .expect("Failed to initialize WebView2 runtime");
 
     event_loop.run(move |event, _, control_flow| {

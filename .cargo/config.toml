@@ -1,5 +1,5 @@
 [build]
 target = "x86_64-pc-windows-gnu"
 rustflags = [
-  "-C", "dlltool=g:/GitHub/Bacode-beta/.build-tools/dlltool-wrap.exe",
+  "-C", "dlltool=g:/GitHub/Barcode-beta/.build-tools/dlltool-wrap.exe",
 ]

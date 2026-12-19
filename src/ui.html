@@ -294,6 +294,118 @@
     display: none !important;
   }
 
+  /* ===================== LOGO GRID PICKER ===================== */
+  .logo-picker {
+    position: relative;
+    width: 160px;
+  }
+
+  .logo-trigger {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 28px 0 8px;
+    height: 32px;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .logo-trigger-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .logo-trigger-preview {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .logo-trigger-preview img,
+  .logo-trigger-preview svg {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+    display: block;
+  }
+
+  .logo-trigger-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12.5px;
+  }
+
+  .logo-grid-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 80;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow-lg);
+    padding: 8px;
+    display: grid;
+    grid-template-columns: repeat(5, 34px);
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .logo-grid-menu.hidden {
+    display: none;
+  }
+
+  .logo-grid-item {
+    width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    transition: border-color 0.12s, background 0.12s, transform 0.1s;
+  }
+
+  .logo-grid-item:hover {
+    border-color: var(--border-strong);
+    color: var(--text-main);
+    transform: scale(1.06);
+  }
+
+  .logo-grid-item.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .logo-grid-item img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+    display: block;
+    pointer-events: none;
+  }
+
+  .logo-grid-item svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+    pointer-events: none;
+  }
+
   /* ===================== GALLERY VIEW ===================== */
   #gallery-view {
     flex: 1;
@@ -1646,25 +1758,15 @@
         <div class="section hidden" data-group="qr-logo">
           <div class="field-row">
             <span class="field-label" data-i18n="lbl_qr_logo_sec">Logo</span>
-            <select class="select" style="width:160px" data-bind="qrLogo">
-              <option value="none">None</option>
-              <option value="facebook">Facebook</option>
-              <option value="instagram">Instagram</option>
-              <option value="line">LINE</option>
-              <option value="tiktok">TikTok</option>
-              <option value="youtube">YouTube</option>
-              <option value="x">X (Twitter)</option>
-              <option value="linkedin">LinkedIn</option>
-              <option value="whatsapp">WhatsApp</option>
-              <option value="telegram">Telegram</option>
-              <option value="threads">Threads</option>
-              <option value="wechat">WeChat</option>
-              <option value="github">GitHub</option>
-              <option value="spotify">Spotify</option>
-              <option value="google">Google</option>
-              <option value="google-maps">Google Maps</option>
-              <option value="promptpay">PromptPay</option>
-            </select>
+            <div class="logo-picker" data-role="logo-picker">
+              <button type="button" class="select logo-trigger" data-action="toggle-logo-grid">
+                <span class="logo-trigger-left">
+                  <span class="logo-trigger-preview" data-role="logo-trigger-preview"></span>
+                  <span class="logo-trigger-label" data-role="logo-trigger-label">None</span>
+                </span>
+              </button>
+              <div class="logo-grid-menu hidden" data-role="logo-grid-menu"></div>
+            </div>
           </div>
         </div>
 
@@ -2098,8 +2200,12 @@
     category: 'All',
     search: '',
     symbologies: [],
+    brandLogos: {},
+    customLogoLabels: {},
     presets: [],
     history: {},
+    draftByKey: {},
+    selectedPresetId: null,
     settings: {
       dragFormat: 'svg',
       hotfolderPath: '',
@@ -2501,10 +2607,7 @@
     document.documentElement.setAttribute('data-theme', s.theme === 'dark' ? 'dark' : 'light');
     applyLanguage();
     state.category = (s.galleryCategory === 'My Presets' ? 'User' : s.galleryCategory) || 'All';
-    state.autoFit = s.autoFit !== false;
-    if (!state.autoFit && typeof s.zoom === 'number' && s.zoom >= 0.35 && s.zoom <= 8.0) {
-      state.zoom = s.zoom;
-    }
+    state.autoFit = true;
     const tabName = 'content';
     qsa('.insp-tab').forEach(t => t.classList.toggle('active', t.getAttribute('data-tab') === tabName));
     qsa('[data-panel]').forEach(p => p.classList.toggle('hidden', p.getAttribute('data-panel') !== tabName));
@@ -2609,7 +2712,11 @@
         });
         card.addEventListener('click', () => {
           state.selectedId = p.id;
-          state.config = JSON.parse(JSON.stringify(p.config));
+          state.selectedPresetId = p.id;
+          const draftKey = `preset:${p.id}`;
+          state.config = state.draftByKey[draftKey]
+            ? JSON.parse(JSON.stringify(state.draftByKey[draftKey]))
+            : JSON.parse(JSON.stringify(p.config));
           openEditor();
         });
         grid.appendChild(card);
@@ -2664,6 +2771,7 @@
         });
         card.addEventListener('click', () => {
           state.selectedId = s.id;
+          state.selectedPresetId = null;
           selectSymbology(s.id);
           openEditor();
         });
@@ -2698,10 +2806,44 @@
     return pref === 'Default' ? recommendedFontFor(meta) : pref;
   }
 
+  function currentDraftKey() {
+    if (state.selectedPresetId) return `preset:${state.selectedPresetId}`;
+    return `sym:${state.config && state.config.symbology ? state.config.symbology : 'code-128'}`;
+  }
+
+  function saveDraftCache() {
+    if (!state.config || !state.config.symbology) return;
+    const key = currentDraftKey();
+    state.draftByKey[key] = JSON.parse(JSON.stringify(state.config));
+    try {
+      sessionStorage.setItem('bacode_draft_cache', JSON.stringify(state.draftByKey));
+    } catch (_) {}
+  }
+
+  function loadDraftCache() {
+    try {
+      const raw = sessionStorage.getItem('bacode_draft_cache');
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        state.draftByKey = parsed;
+      }
+    } catch (_) {}
+  }
+
   function selectSymbology(symId, forceDefault = false) {
     const meta = state.symbologies.find(s => s.id === symId);
     if (!meta) return;
-    if (!forceDefault && state.history[symId]) {
+    const draftKey = `sym:${symId}`;
+    if (forceDefault) {
+      delete state.draftByKey[draftKey];
+      try {
+        sessionStorage.setItem('bacode_draft_cache', JSON.stringify(state.draftByKey));
+      } catch (_) {}
+    }
+    if (!forceDefault && !state.selectedPresetId && state.draftByKey[draftKey]) {
+      state.config = JSON.parse(JSON.stringify(state.draftByKey[draftKey]));
+    } else if (!forceDefault && state.history[symId]) {
       state.config = JSON.parse(JSON.stringify(state.history[symId]));
     } else {
       state.config.symbology = meta.id;
@@ -2714,10 +2856,11 @@
       state.config.autoQuietZone = true;
       state.config.qrLogo = 'none';
     }
-    state.autoFit = state.settings ? state.settings.autoFit !== false : true;
+    state.autoFit = true;
   }
 
   function openEditor() {
+    state.autoFit = true;
     state.view = 'editor';
     qs('#gallery-view').classList.add('hidden');
     qs('#editor-view').classList.remove('hidden');
@@ -2729,6 +2872,9 @@
   }
 
   function openGallery() {
+    if (state.view === 'editor') {
+      saveDraftCache();
+    }
     state.view = 'gallery';
     qs('#editor-view').classList.add('hidden');
     qs('#gallery-view').classList.remove('hidden');
@@ -2742,6 +2888,7 @@
 
     const sw = qs('[data-role="sym-switcher"]');
     sw.value = c.symbology;
+    syncLogoPickerUI();
 
     qsa('[data-bind]').forEach(el => {
       const key = el.getAttribute('data-bind');
@@ -2803,6 +2950,7 @@
   let renderTimer = null;
   function scheduleRender() {
     if (typeof updateWorkflowNote === 'function') updateWorkflowNote();
+    saveDraftCache();
     clearTimeout(renderTimer);
     renderTimer = setTimeout(requestRender, 16);
   }
@@ -2870,6 +3018,94 @@
       svg.style.height = `${pxH.toFixed(1)}px`;
     }
     qs('[data-role="zoom-label"]').textContent = `${Math.round(state.zoom * 100)}%`;
+  }
+
+  const LOGO_ITEMS = [
+    { id: 'none', label: 'None' },
+    { id: 'facebook', label: 'Facebook' },
+    { id: 'instagram', label: 'Instagram' },
+    { id: 'line', label: 'LINE' },
+    { id: 'line-at', label: 'LINE@' },
+    { id: 'tiktok', label: 'TikTok' },
+    { id: 'youtube', label: 'YouTube' },
+    { id: 'x', label: 'X (Twitter)' },
+    { id: 'whatsapp', label: 'WhatsApp' },
+    { id: 'threads', label: 'Threads' },
+    { id: 'wechat', label: 'WeChat' },
+    { id: 'github', label: 'GitHub' },
+    { id: 'spotify', label: 'Spotify' },
+    { id: 'google', label: 'Google' },
+    { id: 'google-maps', label: 'Google Maps' },
+    { id: 'promptpay', label: 'PromptPay' },
+    { id: 'wifi', label: 'Wi-Fi' },
+    { id: 'hotspot', label: 'Hotspot' },
+    { id: 'vcard', label: 'vCard' },
+    { id: 'cv', label: 'CV' },
+    { id: '__browse__', label: 'Browse...' }
+  ];
+
+  const NONE_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg>';
+  const BROWSE_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>';
+
+  function brandLogoDataUri(id) {
+    const raw = state.brandLogos && state.brandLogos[id];
+    if (!raw) return '';
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent(raw);
+  }
+
+  function renderLogoGrid() {
+    const menu = qs('[data-role="logo-grid-menu"]');
+    if (!menu) return;
+    menu.innerHTML = '';
+    for (const item of LOGO_ITEMS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'logo-grid-item';
+      btn.setAttribute('data-logo-id', item.id);
+      btn.setAttribute('data-tip', item.label);
+      btn.setAttribute('aria-label', item.label);
+      if (item.id === 'none') {
+        btn.innerHTML = NONE_ICON_SVG;
+      } else if (item.id === '__browse__') {
+        btn.innerHTML = BROWSE_ICON_SVG;
+      } else {
+        const uri = brandLogoDataUri(item.id);
+        if (uri) {
+          const img = document.createElement('img');
+          img.src = uri;
+          img.alt = item.label;
+          btn.appendChild(img);
+        }
+      }
+      menu.appendChild(btn);
+    }
+    syncLogoPickerUI();
+  }
+
+  function syncLogoPickerUI() {
+    const cur = (state.config && state.config.qrLogo) || 'none';
+    const preview = qs('[data-role="logo-trigger-preview"]');
+    const labelEl = qs('[data-role="logo-trigger-label"]');
+    const menu = qs('[data-role="logo-grid-menu"]');
+    if (preview && labelEl) {
+      const found = LOGO_ITEMS.find(x => x.id === cur);
+      if (cur === 'none' || !cur) {
+        preview.innerHTML = NONE_ICON_SVG;
+        labelEl.textContent = 'None';
+      } else if (found && found.id !== '__browse__') {
+        const uri = brandLogoDataUri(found.id);
+        preview.innerHTML = uri ? `<img src="${uri}" alt="${found.label}"/>` : '';
+        labelEl.textContent = found.label;
+      } else {
+        preview.innerHTML = BROWSE_ICON_SVG;
+        labelEl.textContent = state.customLogoLabels[cur] || cur.split(/[/\\]/).pop() || 'Custom Logo';
+      }
+    }
+    if (menu) {
+      menu.querySelectorAll('.logo-grid-item').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-logo-id') === cur);
+      });
+    }
   }
 
   function bindEvents() {
@@ -2943,6 +3179,41 @@
         qsa('[data-panel]').forEach(p => p.classList.toggle('hidden', p.getAttribute('data-panel') !== target));
         persistUiPrefs();
       });
+    });
+
+    // Logo icon grid dropdown
+    const logoPicker = qs('[data-role="logo-picker"]');
+    const logoMenu = qs('[data-role="logo-grid-menu"]');
+    qs('[data-action="toggle-logo-grid"]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      logoMenu.classList.toggle('hidden');
+    });
+    logoMenu.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-logo-id]');
+      if (!btn) return;
+      e.stopPropagation();
+      const id = btn.getAttribute('data-logo-id');
+      logoMenu.classList.add('hidden');
+      if (id === '__browse__') {
+        const r = await api('pick-logo', {});
+        if (r && r.ok && r.logo) {
+          if (r.label) state.customLogoLabels[r.logo] = r.label;
+          state.config.qrLogo = r.logo;
+          syncLogoPickerUI();
+          scheduleRender();
+        } else if (r && r.error) {
+          toast(r.error);
+        }
+        return;
+      }
+      state.config.qrLogo = id;
+      syncLogoPickerUI();
+      scheduleRender();
+    });
+    document.addEventListener('click', (e) => {
+      if (logoPicker && !logoPicker.contains(e.target)) {
+        logoMenu.classList.add('hidden');
+      }
     });
 
     // Bind standard config inputs
@@ -3374,8 +3645,10 @@
     bindEvents();
     const init = await api('init');
     state.symbologies = init.symbologies || [];
+    state.brandLogos = init.brandLogos || {};
     state.presets = init.presets || [];
     state.history = init.history || {};
+    loadDraftCache();
     state.settings = Object.assign({}, state.settings, init.settings || {});
     state.thumbs = init.thumbs || {};
     state.appInfo = init.appInfo || { version: '1.0.0', buildDate: '2026-12-18', author: 'tonwtch', github: 'https://github.com/hokpeephokpeep/Barcode-beta' };
@@ -3399,6 +3672,7 @@
 
     renderCategoryPills();
     renderGalleryCards();
+    renderLogoGrid();
   }
 
   boot();

@@ -39,7 +39,58 @@ fn xml_escape(s: &str) -> String {
     out
 }
 
-fn parse_svg_viewbox_and_inner(raw: &str) -> Option<(String, String)> {
+fn extract_svg_attr(open_tag: &str, attr: &str) -> Option<String> {
+    let needle = format!("{}=", attr);
+    let mut search_from = 0;
+    while let Some(rel) = open_tag[search_from..].find(&needle) {
+        let idx = search_from + rel;
+        let prev_ok = idx == 0
+            || open_tag[..idx]
+                .chars()
+                .next_back()
+                .map(|c| c.is_whitespace())
+                .unwrap_or(false);
+        if prev_ok {
+            let after = &open_tag[idx + needle.len()..];
+            if let Some(quote) = after.chars().next().filter(|&c| c == '"' || c == '\'') {
+                if let Some(end_q) = after[1..].find(quote) {
+                    return Some(after[1..1 + end_q].to_string());
+                }
+            }
+        }
+        search_from = idx + needle.len();
+    }
+    None
+}
+
+fn collect_svg_root_attrs(open_tag: &str) -> String {
+    let mut attrs = String::new();
+    for key in [
+        "fill",
+        "stroke",
+        "stroke-width",
+        "stroke-linecap",
+        "stroke-linejoin",
+        "color",
+        "style",
+        "xmlns:xlink",
+    ] {
+        if let Some(val) = extract_svg_attr(open_tag, key) {
+            let _ = write!(attrs, r#" {}="{}""#, key, xml_escape(&val));
+        }
+    }
+    attrs
+}
+
+fn parse_svg_numeric_attr(val: &str) -> Option<f64> {
+    let trimmed = val.trim();
+    let end = trimmed
+        .find(|c: char| !c.is_ascii_digit() && c != '.' && c != '-' && c != '+')
+        .unwrap_or(trimmed.len());
+    trimmed[..end].parse::<f64>().ok().filter(|v| *v > 0.0)
+}
+
+fn parse_svg_viewbox_and_inner(raw: &str) -> Option<(String, String, String)> {
     let svg_start = raw.find("<svg")?;
     let tag_end_rel = raw[svg_start..].find('>')?;
     let open_tag = &raw[svg_start..svg_start + tag_end_rel + 1];
@@ -50,20 +101,122 @@ fn parse_svg_viewbox_and_inner(raw: &str) -> Option<(String, String)> {
     }
     let inner = raw[inner_start..close_pos].trim().to_string();
 
-    let mut view_box = "0 0 24 24".to_string();
-    if let Some(vb_idx) = open_tag.find("viewBox=") {
-        let after = &open_tag[vb_idx + 8..];
-        let quote = after.chars().next();
-        if let Some(q) = quote.filter(|&c| c == '"' || c == '\'') {
-            if let Some(end_q) = after[1..].find(q) {
-                view_box = after[1..1 + end_q].to_string();
-            }
-        }
-    }
-    Some((view_box, inner))
+    let view_box = if let Some(vb) = extract_svg_attr(open_tag, "viewBox") {
+        vb
+    } else if let (Some(w), Some(h)) = (
+        extract_svg_attr(open_tag, "width").and_then(|s| parse_svg_numeric_attr(&s)),
+        extract_svg_attr(open_tag, "height").and_then(|s| parse_svg_numeric_attr(&s)),
+    ) {
+        format!("0 0 {} {}", w, h)
+    } else {
+        "0 0 24 24".to_string()
+    };
+    let root_attrs = collect_svg_root_attrs(open_tag);
+    Some((view_box, inner, root_attrs))
 }
 
-fn load_brand_logo_svg(brand: &str) -> Option<(String, String)> {
+fn base64_encode(bytes: &[u8]) -> String {
+    const TBL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as usize;
+        let b1 = if chunk.len() > 1 { chunk[1] as usize } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as usize } else { 0 };
+        out.push(TBL[b0 >> 2] as char);
+        out.push(TBL[((b0 & 0x03) << 4) | (b1 >> 4)] as char);
+        out.push(if chunk.len() > 1 { TBL[((b1 & 0x0f) << 2) | (b2 >> 6)] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TBL[b2 & 0x3f] as char } else { '=' });
+    }
+    out
+}
+
+enum LogoAsset {
+    Svg { view_box: String, inner: String, root_attrs: String },
+    RasterDataUri(String),
+}
+
+fn parse_viewbox_dims(vb: &str) -> Option<(f64, f64)> {
+    let nums: Vec<f64> = vb
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse::<f64>().ok())
+        .collect();
+    if nums.len() == 4 {
+        Some((nums[2], nums[3]))
+    } else {
+        None
+    }
+}
+
+fn load_logo_asset(brand: &str) -> Option<LogoAsset> {
+    if brand.is_empty() || brand == "none" {
+        return None;
+    }
+    if !brand.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        let path = std::path::Path::new(brand);
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())?;
+        return match ext.as_str() {
+            "svg" => {
+                let txt = std::fs::read_to_string(path).ok()?;
+                let (view_box, inner, root_attrs) = parse_svg_viewbox_and_inner(&txt)?;
+                Some(LogoAsset::Svg { view_box, inner, root_attrs })
+            }
+            "png" => {
+                let bytes = std::fs::read(path).ok()?;
+                Some(LogoAsset::RasterDataUri(format!(
+                    "data:image/png;base64,{}",
+                    base64_encode(&bytes)
+                )))
+            }
+            "jpg" | "jpeg" => {
+                let bytes = std::fs::read(path).ok()?;
+                Some(LogoAsset::RasterDataUri(format!(
+                    "data:image/jpeg;base64,{}",
+                    base64_encode(&bytes)
+                )))
+            }
+            _ => None,
+        };
+    }
+    load_brand_logo_svg(brand).map(|(view_box, inner, root_attrs)| LogoAsset::Svg {
+        view_box,
+        inner,
+        root_attrs,
+    })
+}
+
+pub fn all_brand_logo_svgs() -> Vec<(&'static str, String)> {
+    const BRANDS: &[&str] = &[
+        "facebook",
+        "instagram",
+        "line",
+        "line-at",
+        "tiktok",
+        "youtube",
+        "x",
+        "whatsapp",
+        "threads",
+        "wechat",
+        "github",
+        "spotify",
+        "google",
+        "google-maps",
+        "promptpay",
+        "wifi",
+        "hotspot",
+        "vcard",
+        "cv",
+    ];
+    BRANDS
+        .iter()
+        .filter_map(|&id| load_brand_logo_raw(id).map(|svg| (id, svg)))
+        .collect()
+}
+
+fn load_brand_logo_raw(brand: &str) -> Option<String> {
     if brand.is_empty()
         || brand == "none"
         || !brand.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
@@ -71,29 +224,24 @@ fn load_brand_logo_svg(brand: &str) -> Option<(String, String)> {
         return None;
     }
 
-    // 1. Prefer external .svg file in <exe_dir>/assets/logos/ or ./assets/logos/ so users can edit icons live
     let rel = format!("assets/logos/{}.svg", brand);
     if let Ok(exe_path) = std::env::current_exe() {
         if let Some(dir) = exe_path.parent() {
             let candidate = dir.join(&rel);
             if let Ok(txt) = std::fs::read_to_string(candidate) {
-                if let Some(parsed) = parse_svg_viewbox_and_inner(&txt) {
-                    return Some(parsed);
-                }
+                return Some(txt);
             }
         }
     }
     if let Ok(txt) = std::fs::read_to_string(&rel) {
-        if let Some(parsed) = parse_svg_viewbox_and_inner(&txt) {
-            return Some(parsed);
-        }
+        return Some(txt);
     }
 
-    // 2. Fallback to embedded assets/logos/*.svg
     let embedded = match brand {
         "facebook" => Some(include_str!("../assets/logos/facebook.svg")),
         "instagram" => Some(include_str!("../assets/logos/instagram.svg")),
         "line" => Some(include_str!("../assets/logos/line.svg")),
+        "line-at" => Some(include_str!("../assets/logos/line-at.svg")),
         "tiktok" => Some(include_str!("../assets/logos/tiktok.svg")),
         "youtube" => Some(include_str!("../assets/logos/youtube.svg")),
         "x" => Some(include_str!("../assets/logos/x.svg")),
@@ -107,9 +255,18 @@ fn load_brand_logo_svg(brand: &str) -> Option<(String, String)> {
         "google" => Some(include_str!("../assets/logos/google.svg")),
         "google-maps" => Some(include_str!("../assets/logos/google-maps.svg")),
         "promptpay" => Some(include_str!("../assets/logos/promptpay.svg")),
+        "wifi" => Some(include_str!("../assets/logos/wifi.svg")),
+        "hotspot" => Some(include_str!("../assets/logos/hotspot.svg")),
+        "vcard" => Some(include_str!("../assets/logos/vcard.svg")),
+        "cv" => Some(include_str!("../assets/logos/cv.svg")),
         _ => None,
     }?;
-    parse_svg_viewbox_and_inner(embedded)
+    Some(embedded.to_string())
+}
+
+fn load_brand_logo_svg(brand: &str) -> Option<(String, String, String)> {
+    let raw = load_brand_logo_raw(brand)?;
+    parse_svg_viewbox_and_inner(&raw)
 }
 
 pub fn render_svg(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
@@ -217,18 +374,37 @@ pub fn render_svg(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
 
     svg.push_str("</g>");
     if let Some(ref b) = geom.logo_box {
-        if let Some((vb, inner)) = load_brand_logo_svg(&cfg.qr_logo) {
+        if let Some(asset) = load_logo_asset(&cfg.qr_logo) {
             let pad = (b.w * 0.12).min(b.h * 0.12);
             let ix = b.x + pad;
             let iy = b.y + pad;
             let iw = (b.w - 2.0 * pad).max(0.5);
             let ih = (b.h - 2.0 * pad).max(0.5);
             let rx = (b.w * 0.18).max(0.4);
-            let _ = write!(
-                svg,
-                r##"<g id="barcode-logo"><rect x="{:.4}" y="{:.4}" width="{:.4}" height="{:.4}" rx="{:.4}" fill="#FFFFFF"/><svg x="{:.4}" y="{:.4}" width="{:.4}" height="{:.4}" viewBox="{}" shape-rendering="geometricPrecision">{}</svg></g>"##,
-                b.x, b.y, b.w, b.h, rx, ix, iy, iw, ih, xml_escape(&vb), inner
-            );
+            match asset {
+                LogoAsset::Svg { view_box: vb, inner, root_attrs } => {
+                    let (svg_w, svg_h) = if cfg.qr_logo == "promptpay" {
+                        match parse_viewbox_dims(&vb) {
+                            Some((vb_w, vb_h)) if vb_h > 0.0 && vb_w > vb_h => (ih * (vb_w / vb_h), ih),
+                            _ => (iw, ih),
+                        }
+                    } else {
+                        (iw, ih)
+                    };
+                    let _ = write!(
+                        svg,
+                        r##"<g id="barcode-logo"><rect x="{:.4}" y="{:.4}" width="{:.4}" height="{:.4}" rx="{:.4}" fill="#FFFFFF"/><svg x="{:.4}" y="{:.4}" width="{:.4}" height="{:.4}" viewBox="{}" preserveAspectRatio="xMidYMid meet" shape-rendering="geometricPrecision"{}>{}</svg></g>"##,
+                        b.x, b.y, b.w, b.h, rx, ix, iy, svg_w, svg_h, xml_escape(&vb), root_attrs, inner
+                    );
+                }
+                LogoAsset::RasterDataUri(uri) => {
+                    let _ = write!(
+                        svg,
+                        r##"<g id="barcode-logo"><rect x="{:.4}" y="{:.4}" width="{:.4}" height="{:.4}" rx="{:.4}" fill="#FFFFFF"/><image x="{:.4}" y="{:.4}" width="{:.4}" height="{:.4}" preserveAspectRatio="xMidYMid meet" href="{}"/></g>"##,
+                        b.x, b.y, b.w, b.h, rx, ix, iy, iw, ih, uri
+                    );
+                }
+            }
         }
     }
     svg.push_str("</g></svg>");
@@ -980,6 +1156,37 @@ mod tests {
         assert!(geom.warning.as_deref().unwrap_or("").contains("Level H"));
         let svg = render_svg(&geom, &cfg);
         assert!(svg.contains(r#"<g id="barcode-logo">"#));
-        assert!(svg.contains("#06C755"));
+        assert!(svg.to_ascii_lowercase().contains("#06c755"));
+
+        cfg.qr_logo = "line-at".into();
+        let geom_at = build_geometry(&cfg).unwrap();
+        let svg_at = render_svg(&geom_at, &cfg);
+        assert!(svg_at.contains(r#"<g id="barcode-logo">"#));
+        assert!(svg_at.to_ascii_lowercase().contains("#06c755"));
+    }
+
+    #[test]
+    fn qr_promptpay_logo_allows_side_tip_overshoot() {
+        let mut cfg = BarcodeConfig::default();
+        cfg.symbology = "qr-code".into();
+        cfg.data = "00020101021129370016A000000677010111011300668123456785802TH53037646304ABCD".into();
+        cfg.qr_logo = "promptpay".into();
+        let geom = build_geometry(&cfg).unwrap();
+        let b = geom.logo_box.as_ref().expect("promptpay logo_box");
+        let pad = (b.w * 0.12).min(b.h * 0.12);
+        let ih = (b.h - 2.0 * pad).max(0.5);
+        let expected_w = ih * (31.61 / 24.0);
+        let svg = render_svg(&geom, &cfg);
+        let expected_attr = format!(r#"width="{:.4}" height="{:.4}" viewBox="0 0 31.61 24""#, expected_w, ih);
+        assert!(svg.contains(&expected_attr), "expected overshoot width in svg: {}", expected_attr);
+    }
+
+    #[test]
+    fn custom_svg_preserves_root_fill_attribute() {
+        let raw = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#0866FF"><circle cx="12" cy="12" r="10"/></svg>"##;
+        let (vb, inner, root_attrs) = parse_svg_viewbox_and_inner(raw).unwrap();
+        assert_eq!(vb, "0 0 24 24");
+        assert!(inner.contains("<circle"));
+        assert!(root_attrs.contains(r##"fill="#0866FF""##));
     }
 }
