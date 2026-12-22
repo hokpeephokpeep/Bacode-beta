@@ -322,7 +322,7 @@ pub fn render_svg(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
             }
             let _ = write!(
                 svg,
-                r#"<path fill="{}" shape-rendering="geometricPrecision" d=""#,
+                r#"<path fill="{}" fill-rule="nonzero" shape-rendering="geometricPrecision" d=""#,
                 xml_escape(&cfg.front_color)
             );
             for cmd in cmds {
@@ -353,14 +353,20 @@ pub fn render_svg(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
                 "right" => "end",
                 _ => "middle",
             };
+            let fallback_weight = if matches!(t.font_family.as_str(), "OCR-B" | "OCR-A") {
+                "400"
+            } else {
+                "600"
+            };
             let _ = write!(
                 svg,
-                r#"<text x="{:.4}" y="{:.4}" fill="{}" font-family="{}" font-size="{:.4}" font-weight="600" text-anchor="{}" letter-spacing="{:.4}" shape-rendering="geometricPrecision">{}</text>"#,
+                r#"<text x="{:.4}" y="{:.4}" fill="{}" font-family="{}" font-size="{:.4}" font-weight="{}" text-anchor="{}" letter-spacing="{:.4}" shape-rendering="geometricPrecision">{}</text>"#,
                 t.x,
                 t.y,
                 xml_escape(&cfg.front_color),
                 resolve_font_face(&t.font_family),
                 t.font_size_mm,
+                fallback_weight,
                 anchor,
                 t.letter_spacing_mm,
                 xml_escape(&t.text)
@@ -521,7 +527,7 @@ pub fn rasterize_rgba(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> (Vec<u8>, 
         );
     }
 
-    // Rasterize exact vector outlines at 4x4 supersampling (100% identical to SVG/PDF/EPS)
+    // Rasterize exact vector outlines at 8x8 supersampling (100% identical to SVG/PDF/EPS)
     for t in &geom.texts {
         if let Some(cmds) = extract_text_outlines_mm(
             &t.text,

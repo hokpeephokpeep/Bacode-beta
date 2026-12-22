@@ -3093,7 +3093,10 @@
       return 'Arial';
     }
     if (meta.isPostal || meta.category === 'Postal') {
-      return 'Consolas';
+      return 'OCR-B';
+    }
+    if (meta.category === '2D Codes') {
+      return 'Arial';
     }
     return 'OCR-B';
   }
@@ -3138,9 +3141,9 @@
       showText: true,
       textUnderBarcode: true,
       autoFontSize: true,
-      fontSizePt: 10.0,
+      fontSizePt: meta.category === '1D Retail' ? 8.0 : 7.0,
       fontFamily: resolveDefaultFont(meta),
-      textDistanceMm: 1.0,
+      textDistanceMm: meta.category === '1D Retail' ? 0.6 : 1.0,
       autoBarHeight: true,
       barHeightMm: meta.id === 'ean-8' ? 18.2 : 22.85,
       scalePercent: 100.0,

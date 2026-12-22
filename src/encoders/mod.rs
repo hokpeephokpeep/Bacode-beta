@@ -228,14 +228,10 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
 
         let mut max_bottom = bar_top_y + base_bar_h + guard_ext;
         if cfg.show_text {
-            // GS1 / ISO/IEC 15420: clear vertical gap below short bars (accounts for OCR-B tall cap-height)
-            let text_gap = cfg.text_distance_mm.max(0.5) * scale;
-            let text_y = bar_top_y + base_bar_h + text_gap + font_mm * 0.92;
-            let retail_spacing = if cfg.font_family == "OCR-B" || cfg.font_family == "OCR-A" {
-                0.02 * scale
-            } else {
-                0.06 * scale
-            };
+            // GS1 / ISO/IEC 15420: clear vertical gap >= 0.5*X below short bars, native font spacing (0.0)
+            let text_gap = cfg.text_distance_mm.max(0.5 * x_mm / scale) * scale;
+            let text_y = bar_top_y + base_bar_h + text_gap + font_mm * 0.88;
+            let retail_spacing = 0.0;
             for slot in &enc.text_slots {
                 let sz = font_mm * slot.scale;
                 let y = if slot.above {
@@ -360,7 +356,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
                 y: cursor_y,
                 font_size_mm: font_mm,
                 align: "center".into(),
-                letter_spacing_mm: 0.1 * scale,
+                letter_spacing_mm: 0.0,
                 font_family: cfg.font_family.clone(),
             });
             cursor_y += cfg.text_distance_mm.max(0.4) * scale;
@@ -388,7 +384,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
                 y: cursor_y,
                 font_size_mm: font_mm,
                 align: "center".into(),
-                letter_spacing_mm: 0.1 * scale,
+                letter_spacing_mm: 0.0,
                 font_family: cfg.font_family.clone(),
             });
             cursor_y += font_mm * 0.2;
@@ -480,7 +476,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
                 y: cursor_y,
                 font_size_mm: font_mm,
                 align: "center".into(),
-                letter_spacing_mm: 0.1 * scale,
+                letter_spacing_mm: 0.0,
                 font_family: cfg.font_family.clone(),
             });
             cursor_y += cfg.text_distance_mm.max(0.3) * scale;
@@ -517,7 +513,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
                 y: cursor_y,
                 font_size_mm: font_mm,
                 align: "center".into(),
-                letter_spacing_mm: 0.10 * scale,
+                letter_spacing_mm: 0.0,
                 font_family: cfg.font_family.clone(),
             });
             cursor_y += font_mm * 0.25;
@@ -768,7 +764,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             y: cursor_y,
             font_size_mm: font_mm,
             align: "center".into(),
-            letter_spacing_mm: 0.16 * scale,
+            letter_spacing_mm: 0.0,
             font_family: cfg.font_family.clone(),
         });
         cursor_y += cfg.text_distance_mm.max(0.2) * scale;
@@ -816,7 +812,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             y: cursor_y,
             font_size_mm: font_mm,
             align: "center".into(),
-            letter_spacing_mm: 0.18 * scale,
+            letter_spacing_mm: 0.0,
             font_family: cfg.font_family.clone(),
         });
         cursor_y += font_mm * 0.25;

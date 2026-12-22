@@ -14,6 +14,8 @@ datamatrix = "0.3"
 rxing = { version = "0.9", default-features = false, features = ["decoders", "full_barcode_format_support", "encoding_rs"] }
 rqrr = "0.11"
 png = "0.17"
+ttf-parser = "0.25"
+ab_glyph_rasterizer = "0.1"
 rfd = "0.17"
 arboard = "3.5"
 windows-core = "0.62"
