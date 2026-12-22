@@ -1154,6 +1154,18 @@
     cursor: not-allowed;
   }
 
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  .inspector-body .field-row > .select,
+  .inspector-body .field-row > .unit-wrap {
+    width: 170px !important;
+    flex-shrink: 0;
+  }
+
   .input-sm {
     width: 108px;
     text-align: right;
@@ -1167,10 +1179,94 @@
     gap: 6px;
   }
 
+  .num-stepper {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-app);
+    overflow: hidden;
+    transition: border-color 130ms ease, box-shadow 130ms ease;
+  }
+
+  .num-stepper:focus-within {
+    border-color: var(--accent);
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 3px var(--accent-ring);
+  }
+
+  .num-stepper.is-disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .num-stepper .input-sm {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    text-align: right;
+    padding: 0 8px;
+  }
+
+  .num-step-stack {
+    display: flex;
+    flex-direction: column;
+    width: 20px;
+    height: 100%;
+    border-left: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .num-step-btn {
+    width: 100%;
+    height: 50%;
+    border: 0;
+    padding: 0;
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .num-step-btn:first-child {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .num-step-btn:hover:not(:disabled) {
+    background: var(--bg-panel);
+    color: var(--text-primary);
+  }
+
+  .num-step-btn:active:not(:disabled) {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .num-step-btn:disabled {
+    cursor: not-allowed;
+  }
+
   .unit {
     font-size: 11.5px;
     color: var(--text-muted);
     min-width: 24px;
+    text-align: right;
+    flex-shrink: 0;
   }
 
   /* Modern iOS/Linear Toggle Switch */
@@ -2021,6 +2117,7 @@
                 <option value="Courier New">Courier New</option>
               </optgroup>
               <optgroup label="Clean Label / QR UI">
+                <option value="Google Sans">Google Sans</option>
                 <option value="Inter">Inter Sans</option>
                 <option value="Roboto">Roboto</option>
                 <option value="Segoe UI">Segoe UI</option>
@@ -2168,16 +2265,116 @@
             <label class="field-label">Top Header Label</label>
             <input type="text" class="input" data-bind="topLabel" data-i18n-placeholder="ph_top_label" placeholder="Product Title / Department" />
           </div>
-          <div class="field">
+          <div class="field-row">
+            <span class="field-label">Font</span>
+            <select class="select" style="width:170px" data-bind="topLabelFontFamily">
+              <option value="inherit"></option>
+              <optgroup label="Price &amp; Thai Labels">
+                <option value="Google Sans">Google Sans</option>
+                <option value="Prompt">Prompt (ป้ายราคา / ไทย)</option>
+                <option value="Kanit">Kanit (ตัวหนาป้ายราคา)</option>
+                <option value="Tahoma">Tahoma (POS / ใบเสร็จ)</option>
+                <option value="IBM Plex Sans Thai">IBM Plex Sans Thai</option>
+                <option value="Noto Sans Thai">Noto Sans Thai</option>
+                <option value="Sarabun">Sarabun</option>
+                <option value="Sukhumvit Set">Sukhumvit Set</option>
+              </optgroup>
+              <optgroup label="Standard Sans / Mono">
+                <option value="Arial">Arial</option>
+                <option value="Helvetica">Helvetica</option>
+                <option value="Inter">Inter Sans</option>
+                <option value="Roboto">Roboto</option>
+                <option value="Segoe UI">Segoe UI</option>
+                <option value="OCR-B">Barcode_OCRB (OCR-B)</option>
+                <option value="OCR-A">OCR-A</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Size</span>
+            <div class="unit-wrap">
+              <input type="number" step="0.5" min="4" max="36" class="input input-sm" data-bind="topLabelSizePt" />
+              <span class="unit">pt</span>
+            </div>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Bold</span>
+            <label class="switch"><input type="checkbox" data-bind="topLabelBold" /><span class="slider"></span></label>
+          </div>
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_label_align">Alignment</span>
+            <select class="select" data-bind="topLabelAlign">
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_label_dist">Label spacing</span>
+            <div class="unit-wrap">
+              <input type="number" step="0.2" min="0" max="15" class="input input-sm" data-bind="topLabelDistanceMm" />
+              <span class="unit">mm</span>
+            </div>
+          </div>
+
+          <div class="field" style="margin-top:8px;">
             <label class="field-label">Bottom Footer Label</label>
             <input type="text" class="input" data-bind="bottomLabel" data-i18n-placeholder="ph_bottom_label" placeholder="Price / Lot / Asset Tag" />
           </div>
           <div class="field-row">
-            <span class="field-label">Label font size</span>
+            <span class="field-label">Font</span>
+            <select class="select" style="width:170px" data-bind="bottomLabelFontFamily">
+              <option value="inherit"></option>
+              <optgroup label="Price &amp; Thai Labels">
+                <option value="Google Sans">Google Sans</option>
+                <option value="Prompt">Prompt (ป้ายราคา / ไทย)</option>
+                <option value="Kanit">Kanit (ตัวหนาป้ายราคา)</option>
+                <option value="Tahoma">Tahoma (POS / ใบเสร็จ)</option>
+                <option value="IBM Plex Sans Thai">IBM Plex Sans Thai</option>
+                <option value="Noto Sans Thai">Noto Sans Thai</option>
+                <option value="Sarabun">Sarabun</option>
+                <option value="Sukhumvit Set">Sukhumvit Set</option>
+              </optgroup>
+              <optgroup label="Standard Sans / Mono">
+                <option value="Arial">Arial</option>
+                <option value="Helvetica">Helvetica</option>
+                <option value="Inter">Inter Sans</option>
+                <option value="Roboto">Roboto</option>
+                <option value="Segoe UI">Segoe UI</option>
+                <option value="OCR-B">Barcode_OCRB (OCR-B)</option>
+                <option value="OCR-A">OCR-A</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Size</span>
             <div class="unit-wrap">
-              <input type="number" step="0.5" min="4" max="36" class="input input-sm" data-bind="customLabelSizePt" />
+              <input type="number" step="0.5" min="4" max="36" class="input input-sm" data-bind="bottomLabelSizePt" />
               <span class="unit">pt</span>
             </div>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Bold</span>
+            <label class="switch"><input type="checkbox" data-bind="bottomLabelBold" /><span class="slider"></span></label>
+          </div>
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_label_align">Alignment</span>
+            <select class="select" data-bind="bottomLabelAlign">
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <span class="field-label" data-i18n="lbl_label_dist">Label spacing</span>
+            <div class="unit-wrap">
+              <input type="number" step="0.2" min="0" max="15" class="input input-sm" data-bind="bottomLabelDistanceMm" />
+              <span class="unit">mm</span>
+            </div>
+          </div>
+          <div class="field-row" style="margin-top:6px;" data-i18n-tip="tip_create_outlines" data-tip="เปิด: แปลงตัวอักษรเป็น Vector Path สำหรับโรงพิมพ์ · ปิด: คงเป็นข้อความแก้ไขได้ใน SVG">
+            <span class="field-label" data-i18n="lbl_create_outlines">Create Outline</span>
+            <label class="switch"><input type="checkbox" data-bind="createOutlines" /><span class="slider"></span></label>
           </div>
         </div>
       </div>
@@ -2528,6 +2725,21 @@
       topLabel: '',
       bottomLabel: '',
       customLabelSizePt: 6.5,
+      topLabelSizePt: 6.5,
+      bottomLabelSizePt: 6.5,
+      labelFontFamily: 'inherit',
+      topLabelFontFamily: 'inherit',
+      bottomLabelFontFamily: 'inherit',
+      labelBold: false,
+      topLabelBold: false,
+      bottomLabelBold: false,
+      labelAlign: 'center',
+      topLabelAlign: 'center',
+      bottomLabelAlign: 'center',
+      labelDistanceMm: 1.0,
+      topLabelDistanceMm: 1.0,
+      bottomLabelDistanceMm: 1.0,
+      createOutlines: true,
       autoQuietZone: true,
       quietLeftMm: 3.0,
       quietRightMm: 3.0,
@@ -2640,6 +2852,17 @@
       ph_bottom_label: 'ราคา / Lot / รหัสครุภัณฑ์',
       btn_back: 'ย้อนกลับ',
       tip_back_gallery: 'ย้อนกลับ',
+      lbl_top_font: 'ฟอนต์หัวข้อ (Top)',
+      lbl_top_size: 'ขนาดหัวข้อ (Top)',
+      lbl_bottom_font: 'ฟอนต์ท้าย (Bottom)',
+      lbl_bottom_size: 'ขนาดท้าย (Bottom)',
+      lbl_label_font: 'ฟอนต์ข้อความเสริม / ราคา',
+      opt_same_as_barcode: 'ตามฟอนต์บาร์โค้ด',
+      lbl_label_bold: 'ตัวหนา (ราคา / หัวข้อ)',
+      lbl_label_align: 'จัดตำแหน่ง',
+      lbl_label_dist: 'ระยะห่างข้อความ',
+      lbl_create_outlines: 'Create Outline',
+      tip_create_outlines: 'เปิด: แปลงตัวอักษรเป็นเส้น Vector (ไม่เพี้ยนข้ามเครื่อง) · ปิด: คงเป็นข้อความแก้ไขได้ใน SVG',
       tip_toggle_theme: 'สลับธีมสว่าง / มืด',
       tip_open_settings: 'ตั้งค่า',
       tip_gallery_search: 'ค้นหาชนิดบาร์โค้ด',
@@ -2776,6 +2999,17 @@
       ph_bottom_label: 'Price / Lot / Asset Tag',
       btn_back: 'Back',
       tip_back_gallery: 'Back',
+      lbl_top_font: 'Top Font',
+      lbl_top_size: 'Top font size',
+      lbl_bottom_font: 'Bottom Font',
+      lbl_bottom_size: 'Bottom font size',
+      lbl_label_font: 'Label Font',
+      opt_same_as_barcode: 'Same as Barcode',
+      lbl_label_bold: 'Bold (Price / Header)',
+      lbl_label_align: 'Alignment',
+      lbl_label_dist: 'Label spacing',
+      lbl_create_outlines: 'Create Outline',
+      tip_create_outlines: 'On: convert text to vector paths for prepress · Off: keep editable <text> in SVG',
       tip_toggle_theme: 'Toggle Light / Dark theme',
       tip_open_settings: 'Settings',
       tip_gallery_search: 'Search symbologies',
@@ -3162,6 +3396,21 @@
       topLabel: '',
       bottomLabel: '',
       customLabelSizePt: 9.0,
+      topLabelSizePt: 9.0,
+      bottomLabelSizePt: 9.0,
+      labelFontFamily: 'inherit',
+      topLabelFontFamily: 'inherit',
+      bottomLabelFontFamily: 'inherit',
+      labelBold: false,
+      topLabelBold: false,
+      bottomLabelBold: false,
+      labelAlign: 'center',
+      topLabelAlign: 'center',
+      bottomLabelAlign: 'center',
+      labelDistanceMm: 1.0,
+      topLabelDistanceMm: 1.0,
+      bottomLabelDistanceMm: 1.0,
+      createOutlines: true,
       autoQuietZone: true,
       quietLeftMm: 3.0,
       quietRightMm: 3.0,
@@ -3282,6 +3531,7 @@
     // Disable manual inputs when automatic toggles are enabled
     qs('[data-bind="fontSizePt"]').disabled = c.autoFontSize;
     qs('[data-bind="barHeightMm"]').disabled = c.autoBarHeight;
+    syncNumericSteppers();
     ['quietLeftMm', 'quietRightMm', 'quietTopMm', 'quietBottomMm'].forEach(k => {
       qs(`[data-bind="${k}"]`).disabled = c.autoQuietZone;
     });
@@ -4334,8 +4584,72 @@
     document.addEventListener('keydown', hideTip);
   }
 
+  function syncNumericSteppers() {
+    qsa('.num-stepper').forEach(wrap => {
+      const inp = wrap.querySelector('input[type="number"]');
+      if (!inp) return;
+      const dis = Boolean(inp.disabled);
+      wrap.classList.toggle('is-disabled', dis);
+      wrap.querySelectorAll('.num-step-btn').forEach(b => { b.disabled = dis; });
+    });
+  }
+
+  function initNumericSteppers() {
+    qsa('.inspector-body input[type="number"]').forEach(inp => {
+      if (inp.closest('.num-stepper')) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'num-stepper';
+
+      const stack = document.createElement('div');
+      stack.className = 'num-step-stack';
+
+      const btnInc = document.createElement('button');
+      btnInc.type = 'button';
+      btnInc.className = 'num-step-btn';
+      btnInc.textContent = '+';
+      btnInc.tabIndex = -1;
+
+      const btnDec = document.createElement('button');
+      btnDec.type = 'button';
+      btnDec.className = 'num-step-btn';
+      btnDec.textContent = '−';
+      btnDec.tabIndex = -1;
+
+      stack.appendChild(btnInc);
+      stack.appendChild(btnDec);
+
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+      wrap.appendChild(stack);
+
+      const applyDelta = (dir, shift) => {
+        if (inp.disabled) return;
+        const stepAttr = parseFloat(inp.getAttribute('step') || '1');
+        const baseStep = Number.isFinite(stepAttr) && stepAttr > 0 ? stepAttr : 1;
+        const delta = baseStep * (shift ? 10 : 1) * dir;
+        const cur = parseFloat(inp.value);
+        const startVal = Number.isFinite(cur) ? cur : 0;
+        let next = startVal + delta;
+        const minAttr = parseFloat(inp.getAttribute('min'));
+        const maxAttr = parseFloat(inp.getAttribute('max'));
+        if (Number.isFinite(minAttr)) next = Math.max(minAttr, next);
+        if (Number.isFinite(maxAttr)) next = Math.min(maxAttr, next);
+        const stepStr = String(baseStep);
+        const dec = stepStr.includes('.') ? stepStr.split('.')[1].length : 0;
+        inp.value = String(Number(next.toFixed(Math.min(dec + 1, 4))));
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+
+      btnDec.addEventListener('click', (e) => applyDelta(-1, e.shiftKey));
+      btnInc.addEventListener('click', (e) => applyDelta(1, e.shiftKey));
+    });
+    syncNumericSteppers();
+  }
+
   async function boot() {
     initTooltips();
+    initNumericSteppers();
     bindEvents();
     const init = await api('init');
     state.symbologies = init.symbologies || [];

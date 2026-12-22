@@ -52,6 +52,14 @@ fn candidates_for(family: &str) -> &'static [&'static str] {
         "Inter" => &["Inter", "Segoe UI", "Arial"],
         "Roboto" => &["Roboto", "Segoe UI", "Arial"],
         "Segoe UI" => &["Segoe UI", "Arial"],
+        "Google Sans" => &["Google Sans", "Inter", "Segoe UI", "Arial"],
+        "Prompt" => &["Prompt", "Tahoma", "Segoe UI", "Arial"],
+        "Kanit" => &["Kanit", "Prompt", "Tahoma", "Segoe UI", "Arial"],
+        "Tahoma" => &["Tahoma", "Segoe UI", "Arial"],
+        "IBM Plex Sans Thai" => &["IBM Plex Sans Thai", "Noto Sans Thai", "Tahoma", "Arial"],
+        "Noto Sans Thai" => &["Noto Sans Thai", "Noto Sans Thai Medium", "Tahoma", "Arial"],
+        "Sarabun" => &["Sarabun", "Tahoma", "Arial"],
+        "Sukhumvit Set" => &["Sukhumvit Set", "Sukhumvit Set Text", "Tahoma", "Arial"],
         _ => &["OCRB", "Arial", "Segoe UI"],
     }
 }
@@ -156,7 +164,21 @@ fn find_face_index_in_ttc(data: &[u8], target_name: &str) -> Option<u32> {
     }
 }
 
-fn bundled_font_file(family: &str) -> Option<&'static str> {
+fn bundled_font_file(family: &str, bold: bool) -> Option<&'static str> {
+    if bold {
+        match family {
+            "Arial" | "Helvetica" => return Some("ArialBold.ttf"),
+            "Google Sans" => return Some("GoogleSansBold.ttf"),
+            "Prompt" => return Some("PromptBold.ttf"),
+            "Kanit" => return Some("KanitBold.ttf"),
+            "Tahoma" => return Some("TahomaBold.ttf"),
+            "IBM Plex Sans Thai" => return Some("IBMPlexSansThaiBold.ttf"),
+            "Noto Sans Thai" => return Some("NotoSansThaiBold.ttf"),
+            "Sarabun" => return Some("SarabunBold.ttf"),
+            "Sukhumvit Set" => return Some("SukhumvitSetBold.ttf"),
+            _ => {}
+        }
+    }
     match family {
         "OCR-B" => Some("OCR-B.ttf"),
         "OCR-A" => Some("ocra.ttf"),
@@ -177,6 +199,14 @@ fn bundled_font_file(family: &str) -> Option<&'static str> {
         "Inter" => Some("Inter.ttf"),
         "Roboto" => Some("Roboto.ttf"),
         "Segoe UI" => Some("SegoeUI.ttf"),
+        "Google Sans" => Some("GoogleSans.ttf"),
+        "Prompt" => Some("Prompt.ttf"),
+        "Kanit" => Some("Kanit.ttf"),
+        "Tahoma" => Some("Tahoma.ttf"),
+        "IBM Plex Sans Thai" => Some("IBMPlexSansThai.ttf"),
+        "Noto Sans Thai" => Some("NotoSansThai.ttf"),
+        "Sarabun" => Some("Sarabun.ttf"),
+        "Sukhumvit Set" => Some("SukhumvitSet.ttf"),
         _ => None,
     }
 }
@@ -199,15 +229,20 @@ fn load_bundled_disk_font(file_name: &str) -> Option<Vec<u8>> {
     None
 }
 
-fn load_font_for_family(family: &str) -> CachedFont {
+fn load_font_for_family(family: &str, bold: bool) -> CachedFont {
+    let cache_key = if bold {
+        format!("{}:bold", family)
+    } else {
+        family.to_string()
+    };
     if let Ok(guard) = cache().lock() {
-        if let Some(hit) = guard.get(family) {
+        if let Some(hit) = guard.get(&cache_key) {
             return hit.clone();
         }
     }
 
     let resolved = (|| -> CachedFont {
-        if let Some(file_name) = bundled_font_file(family) {
+        if let Some(file_name) = bundled_font_file(family, bold) {
             if let Some(bytes) = load_bundled_disk_font(file_name) {
                 let face_name = match family {
                     "OCR-B" => "OCRB",
@@ -252,13 +287,13 @@ fn load_font_for_family(family: &str) -> CachedFont {
     })();
 
     if let Ok(mut guard) = cache().lock() {
-        guard.insert(family.to_string(), resolved.clone());
+        guard.insert(cache_key, resolved.clone());
     }
     resolved
 }
 
 pub fn resolve_font_face(family: &str) -> &'static str {
-    load_font_for_family(family).face_name
+    load_font_for_family(family, false).face_name
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -361,12 +396,34 @@ pub fn extract_text_outlines_mm(
     align: &str,
     letter_spacing_mm: f64,
 ) -> Option<Vec<OutlineCmd>> {
+    extract_text_outlines_mm_styled(
+        text,
+        font_family,
+        font_size_mm,
+        x_mm,
+        baseline_y_mm,
+        align,
+        letter_spacing_mm,
+        false,
+    )
+}
+
+pub fn extract_text_outlines_mm_styled(
+    text: &str,
+    font_family: &str,
+    font_size_mm: f64,
+    x_mm: f64,
+    baseline_y_mm: f64,
+    align: &str,
+    letter_spacing_mm: f64,
+    bold: bool,
+) -> Option<Vec<OutlineCmd>> {
     let chars: Vec<char> = text.chars().collect();
     if chars.is_empty() {
         return Some(Vec::new());
     }
 
-    let font = load_font_for_family(font_family);
+    let font = load_font_for_family(font_family, bold);
     let face = Face::parse(&font.bytes, font.face_index).ok()?;
 
     // Uniform 1:1 scaling so character cap-height matches standard GS1/ISO HRI height
@@ -660,10 +717,12 @@ mod tests {
             "OCR-B", "OCR-A", "Arial", "Helvetica", "Cascadia Mono", "Cascadia Code",
             "Consolas", "JetBrains Mono", "Fira Code", "Source Code Pro", "Roboto Mono",
             "Ubuntu Mono", "Space Mono", "DejaVu Sans Mono", "IBM Plex Mono",
-            "Courier New", "Inter", "Roboto", "Segoe UI",
+            "Courier New", "Inter", "Roboto", "Segoe UI", "Google Sans",
+            "Prompt", "Kanit", "Tahoma", "IBM Plex Sans Thai",
+            "Noto Sans Thai", "Sarabun", "Sukhumvit Set",
         ];
         for fam in all_fonts {
-            let file = bundled_font_file(fam).expect("mapped bundled font file");
+            let file = bundled_font_file(fam, false).expect("mapped bundled font file");
             assert!(
                 load_bundled_disk_font(file).is_some(),
                 "missing or unreadable assets/fonts/{} for {}",
@@ -673,6 +732,11 @@ mod tests {
             let cmds = extract_text_outlines_mm("0123456789", fam, 2.75, 10.0, 10.0, "center", 0.0)
                 .expect("outline generation");
             assert!(!cmds.is_empty(), "empty outlines for {}", fam);
+        }
+        for bold_fam in ["Prompt", "Kanit", "Tahoma", "Arial"] {
+            let cmds = extract_text_outlines_mm_styled("50.-", bold_fam, 2.5, 10.0, 10.0, "center", 0.0, true)
+                .expect("bold outline");
+            assert!(!cmds.is_empty());
         }
     }
 }

@@ -141,6 +141,36 @@ pub struct BarcodeConfig {
     pub bottom_label: String,
     #[serde(default = "default_label_size")]
     pub custom_label_size_pt: f64,
+    #[serde(default = "default_label_size")]
+    pub top_label_size_pt: f64,
+    #[serde(default = "default_label_size")]
+    pub bottom_label_size_pt: f64,
+    #[serde(default = "default_inherit")]
+    pub label_font_family: String,
+    #[serde(default = "default_inherit")]
+    pub top_label_font_family: String,
+    #[serde(default = "default_inherit")]
+    pub bottom_label_font_family: String,
+    #[serde(default)]
+    pub label_bold: bool,
+    #[serde(default)]
+    pub top_label_bold: bool,
+    #[serde(default)]
+    pub bottom_label_bold: bool,
+    #[serde(default = "default_center")]
+    pub label_align: String,
+    #[serde(default = "default_center")]
+    pub top_label_align: String,
+    #[serde(default = "default_center")]
+    pub bottom_label_align: String,
+    #[serde(default = "default_label_dist")]
+    pub label_distance_mm: f64,
+    #[serde(default = "default_label_dist")]
+    pub top_label_distance_mm: f64,
+    #[serde(default = "default_label_dist")]
+    pub bottom_label_distance_mm: f64,
+    #[serde(default = "default_true")]
+    pub create_outlines: bool,
 
     // Quiet Zones & Marks (Tab 4)
     #[serde(default = "default_true")]
@@ -176,6 +206,15 @@ fn default_none() -> String {
 }
 fn default_label_size() -> f64 {
     6.5
+}
+fn default_inherit() -> String {
+    "inherit".into()
+}
+fn default_center() -> String {
+    "center".into()
+}
+fn default_label_dist() -> f64 {
+    1.0
 }
 fn default_qz() -> f64 {
     3.0
@@ -217,6 +256,21 @@ impl Default for BarcodeConfig {
             top_label: String::new(),
             bottom_label: String::new(),
             custom_label_size_pt: 6.5,
+            top_label_size_pt: 6.5,
+            bottom_label_size_pt: 6.5,
+            label_font_family: "inherit".into(),
+            top_label_font_family: "inherit".into(),
+            bottom_label_font_family: "inherit".into(),
+            label_bold: false,
+            top_label_bold: false,
+            bottom_label_bold: false,
+            label_align: "center".into(),
+            top_label_align: "center".into(),
+            bottom_label_align: "center".into(),
+            label_distance_mm: 1.0,
+            top_label_distance_mm: 1.0,
+            bottom_label_distance_mm: 1.0,
+            create_outlines: true,
             auto_quiet_zone: true,
             quiet_left_mm: 3.0,
             quiet_right_mm: 3.0,
@@ -249,6 +303,8 @@ pub struct TextMm {
     pub align: String, // "center", "left", "right"
     pub letter_spacing_mm: f64,
     pub font_family: String,
+    #[serde(default)]
+    pub bold: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

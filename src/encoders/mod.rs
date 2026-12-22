@@ -125,10 +125,59 @@ fn add_crop_marks(marks: &mut Vec<(f64, f64, f64, f64)>, w: f64, h: f64, show: b
     marks.push((w - pad, h - pad - m, w - pad, h - pad));
 }
 
+fn custom_label_text(
+    cfg: &BarcodeConfig,
+    raw: &str,
+    font_override: &str,
+    bold: bool,
+    align_override: &str,
+    q_left: f64,
+    total_w: f64,
+    q_right: f64,
+    y: f64,
+    font_size_mm: f64,
+    scale: f64,
+) -> TextMm {
+    let align_src = if !align_override.trim().is_empty() {
+        align_override
+    } else {
+        cfg.label_align.as_str()
+    };
+    let align = match align_src {
+        "left" => "left",
+        "right" => "right",
+        _ => "center",
+    };
+    let x = match align {
+        "left" => q_left,
+        "right" => (total_w - q_right).max(q_left),
+        _ => total_w / 2.0,
+    };
+    let font_family = if !font_override.trim().is_empty() && font_override != "inherit" {
+        font_override.to_string()
+    } else if !cfg.label_font_family.trim().is_empty() && cfg.label_font_family != "inherit" {
+        cfg.label_font_family.clone()
+    } else {
+        cfg.font_family.clone()
+    };
+    TextMm {
+        text: raw.trim().to_string(),
+        x,
+        y,
+        font_size_mm,
+        align: align.into(),
+        letter_spacing_mm: 0.02 * scale,
+        font_family,
+        bold: bold || cfg.label_bold,
+    }
+}
+
 pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
     let scale = (cfg.scale_percent / 100.0).clamp(0.15, 10.0);
     let bwa = cfg.bar_width_adjustment_mm.clamp(-0.25, 0.25);
     let sym = cfg.symbology.as_str();
+    let top_lbl_mm = (cfg.top_label_size_pt.clamp(4.0, 48.0) * PT_TO_MM) * scale;
+    let bot_lbl_mm = (cfg.bottom_label_size_pt.clamp(4.0, 48.0) * PT_TO_MM) * scale;
 
     // 1. Check if Retail 1D
     if matches!(sym, "ean-13" | "ean-8" | "upc-a" | "upc-e" | "isbn-13" | "ndc") {
@@ -158,7 +207,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
         } else {
             (cfg.font_size_pt.clamp(4.0, 48.0) * PT_TO_MM) * scale
         };
-        let custom_lbl_mm = (cfg.custom_label_size_pt.clamp(4.0, 48.0) * PT_TO_MM) * scale;
+        let _custom_lbl_mm = (cfg.custom_label_size_pt.clamp(4.0, 48.0) * PT_TO_MM) * scale;
 
         let q_left = if cfg.auto_quiet_zone {
             (enc.left_margin_modules as f64) * x_mm
@@ -178,17 +227,9 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
         let total_w = q_left + (enc.modules.len() as f64) * x_mm + q_right;
 
         if !cfg.top_label.trim().is_empty() {
-            cursor_y += custom_lbl_mm;
-            texts.push(TextMm {
-                text: cfg.top_label.trim().to_string(),
-                x: total_w / 2.0,
-                y: cursor_y,
-                font_size_mm: custom_lbl_mm,
-                align: "center".into(),
-                letter_spacing_mm: 0.05 * scale,
-                font_family: cfg.font_family.clone(),
-            });
-            cursor_y += 1.0 * scale;
+            cursor_y += top_lbl_mm;
+            texts.push(custom_label_text(cfg, &cfg.top_label, &cfg.top_label_font_family, cfg.top_label_bold, &cfg.top_label_align, q_left, total_w, q_right, cursor_y, top_lbl_mm, scale));
+            cursor_y += cfg.top_label_distance_mm.clamp(0.0, 15.0) * scale;
         }
 
         if cfg.show_text {
@@ -203,6 +244,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
                     align: "center".into(),
                     letter_spacing_mm: 0.04 * scale,
                     font_family: cfg.font_family.clone(),
+                    bold: false,
                 });
                 cursor_y += 0.8 * scale;
             }
@@ -247,6 +289,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
                     align: "center".into(),
                     letter_spacing_mm: retail_spacing,
                     font_family: cfg.font_family.clone(),
+                    bold: false,
                 });
                 if !slot.above {
                     max_bottom = max_bottom.max(y + sz * 0.25);
@@ -255,17 +298,9 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
         }
 
         if !cfg.bottom_label.trim().is_empty() {
-            max_bottom += 1.0 * scale + custom_lbl_mm;
-            texts.push(TextMm {
-                text: cfg.bottom_label.trim().to_string(),
-                x: total_w / 2.0,
-                y: max_bottom,
-                font_size_mm: custom_lbl_mm,
-                align: "center".into(),
-                letter_spacing_mm: 0.05 * scale,
-                font_family: cfg.font_family.clone(),
-            });
-            max_bottom += custom_lbl_mm * 0.25;
+            max_bottom += cfg.bottom_label_distance_mm.clamp(0.0, 15.0) * scale + bot_lbl_mm;
+            texts.push(custom_label_text(cfg, &cfg.bottom_label, &cfg.bottom_label_font_family, cfg.bottom_label_bold, &cfg.bottom_label_align, q_left, total_w, q_right, max_bottom, bot_lbl_mm, scale));
+            max_bottom += bot_lbl_mm * 0.25;
         }
 
         let total_h = max_bottom + q_bot;
@@ -326,23 +361,15 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
         } else {
             (cfg.font_size_pt.clamp(4.0, 36.0) * PT_TO_MM) * scale
         };
-        let custom_lbl_mm = (cfg.custom_label_size_pt.clamp(4.0, 36.0) * PT_TO_MM) * scale;
+        let _custom_lbl_mm = (cfg.custom_label_size_pt.clamp(4.0, 36.0) * PT_TO_MM) * scale;
 
         let mut cursor_y = q_top;
         let mut texts = Vec::new();
 
         if !cfg.top_label.trim().is_empty() {
-            cursor_y += custom_lbl_mm;
-            texts.push(TextMm {
-                text: cfg.top_label.trim().to_string(),
-                x: total_w / 2.0,
-                y: cursor_y,
-                font_size_mm: custom_lbl_mm,
-                align: "center".into(),
-                letter_spacing_mm: 0.05 * scale,
-                font_family: cfg.font_family.clone(),
-            });
-            cursor_y += 1.0 * scale;
+            cursor_y += top_lbl_mm;
+            texts.push(custom_label_text(cfg, &cfg.top_label, &cfg.top_label_font_family, cfg.top_label_bold, &cfg.top_label_align, q_left, total_w, q_right, cursor_y, top_lbl_mm, scale));
+            cursor_y += cfg.top_label_distance_mm.clamp(0.0, 15.0) * scale;
         }
 
         // Note: Postal 4-state barcodes normally hide HRI text unless explicitly toggled above/under;
@@ -358,6 +385,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
                 align: "center".into(),
                 letter_spacing_mm: 0.0,
                 font_family: cfg.font_family.clone(),
+                bold: false,
             });
             cursor_y += cfg.text_distance_mm.max(0.4) * scale;
         }
@@ -386,22 +414,15 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
                 align: "center".into(),
                 letter_spacing_mm: 0.0,
                 font_family: cfg.font_family.clone(),
+                bold: false,
             });
             cursor_y += font_mm * 0.2;
         }
 
         if !cfg.bottom_label.trim().is_empty() {
-            cursor_y += 1.0 * scale + custom_lbl_mm;
-            texts.push(TextMm {
-                text: cfg.bottom_label.trim().to_string(),
-                x: total_w / 2.0,
-                y: cursor_y,
-                font_size_mm: custom_lbl_mm,
-                align: "center".into(),
-                letter_spacing_mm: 0.05 * scale,
-                font_family: cfg.font_family.clone(),
-            });
-            cursor_y += custom_lbl_mm * 0.25;
+            cursor_y += cfg.bottom_label_distance_mm.clamp(0.0, 15.0) * scale + bot_lbl_mm;
+            texts.push(custom_label_text(cfg, &cfg.bottom_label, &cfg.bottom_label_font_family, cfg.bottom_label_bold, &cfg.bottom_label_align, q_left, total_w, q_right, cursor_y, bot_lbl_mm, scale));
+            cursor_y += bot_lbl_mm * 0.25;
         }
 
         let total_h = cursor_y + q_bot;
@@ -448,24 +469,16 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
         } else {
             (cfg.font_size_pt.clamp(4.0, 36.0) * PT_TO_MM) * scale
         };
-        let custom_lbl_mm = (cfg.custom_label_size_pt.clamp(4.0, 36.0) * PT_TO_MM) * scale;
+        let _custom_lbl_mm = (cfg.custom_label_size_pt.clamp(4.0, 36.0) * PT_TO_MM) * scale;
 
         let mut cursor_y = q_top;
         let mut texts = Vec::new();
         let mut bars = Vec::new();
 
         if !cfg.top_label.trim().is_empty() {
-            cursor_y += custom_lbl_mm;
-            texts.push(TextMm {
-                text: cfg.top_label.trim().to_string(),
-                x: total_w / 2.0,
-                y: cursor_y,
-                font_size_mm: custom_lbl_mm,
-                align: "center".into(),
-                letter_spacing_mm: 0.05 * scale,
-                font_family: cfg.font_family.clone(),
-            });
-            cursor_y += 1.0 * scale;
+            cursor_y += top_lbl_mm;
+            texts.push(custom_label_text(cfg, &cfg.top_label, &cfg.top_label_font_family, cfg.top_label_bold, &cfg.top_label_align, q_left, total_w, q_right, cursor_y, top_lbl_mm, scale));
+            cursor_y += cfg.top_label_distance_mm.clamp(0.0, 15.0) * scale;
         }
 
         if cfg.show_text && !cfg.text_under_barcode {
@@ -478,6 +491,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
                 align: "center".into(),
                 letter_spacing_mm: 0.0,
                 font_family: cfg.font_family.clone(),
+                bold: false,
             });
             cursor_y += cfg.text_distance_mm.max(0.3) * scale;
         }
@@ -515,22 +529,15 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
                 align: "center".into(),
                 letter_spacing_mm: 0.0,
                 font_family: cfg.font_family.clone(),
+                bold: false,
             });
             cursor_y += font_mm * 0.25;
         }
 
         if !cfg.bottom_label.trim().is_empty() {
-            cursor_y += 1.0 * scale + custom_lbl_mm;
-            texts.push(TextMm {
-                text: cfg.bottom_label.trim().to_string(),
-                x: total_w / 2.0,
-                y: cursor_y,
-                font_size_mm: custom_lbl_mm,
-                align: "center".into(),
-                letter_spacing_mm: 0.05 * scale,
-                font_family: cfg.font_family.clone(),
-            });
-            cursor_y += custom_lbl_mm * 0.25;
+            cursor_y += cfg.bottom_label_distance_mm.clamp(0.0, 15.0) * scale + bot_lbl_mm;
+            texts.push(custom_label_text(cfg, &cfg.bottom_label, &cfg.bottom_label_font_family, cfg.bottom_label_bold, &cfg.bottom_label_align, q_left, total_w, q_right, cursor_y, bot_lbl_mm, scale));
+            cursor_y += bot_lbl_mm * 0.25;
         }
 
         let total_h = cursor_y + q_bot;
@@ -590,22 +597,14 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
         let content_w = (mat.width as f64) * mod_w;
         let content_h = (mat.height as f64) * mod_h;
         let total_w = q_left + content_w + q_right;
-        let custom_lbl_mm = (cfg.custom_label_size_pt.clamp(4.0, 36.0) * PT_TO_MM) * scale;
+        let _custom_lbl_mm = (cfg.custom_label_size_pt.clamp(4.0, 36.0) * PT_TO_MM) * scale;
 
         let mut cursor_y = q_top;
         let mut texts = Vec::new();
         if !cfg.top_label.trim().is_empty() {
-            cursor_y += custom_lbl_mm;
-            texts.push(TextMm {
-                text: cfg.top_label.trim().to_string(),
-                x: total_w / 2.0,
-                y: cursor_y,
-                font_size_mm: custom_lbl_mm,
-                align: "center".into(),
-                letter_spacing_mm: 0.05 * scale,
-                font_family: cfg.font_family.clone(),
-            });
-            cursor_y += 1.0 * scale;
+            cursor_y += top_lbl_mm;
+            texts.push(custom_label_text(cfg, &cfg.top_label, &cfg.top_label_font_family, cfg.top_label_bold, &cfg.top_label_align, q_left, total_w, q_right, cursor_y, top_lbl_mm, scale));
+            cursor_y += cfg.top_label_distance_mm.clamp(0.0, 15.0) * scale;
         }
 
         let matrix_top_y = cursor_y;
@@ -643,17 +642,9 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
         cursor_y += content_h;
 
         if !cfg.bottom_label.trim().is_empty() {
-            cursor_y += 1.2 * scale + custom_lbl_mm;
-            texts.push(TextMm {
-                text: cfg.bottom_label.trim().to_string(),
-                x: total_w / 2.0,
-                y: cursor_y,
-                font_size_mm: custom_lbl_mm,
-                align: "center".into(),
-                letter_spacing_mm: 0.05 * scale,
-                font_family: cfg.font_family.clone(),
-            });
-            cursor_y += custom_lbl_mm * 0.25;
+            cursor_y += cfg.bottom_label_distance_mm.clamp(0.0, 15.0) * scale + bot_lbl_mm;
+            texts.push(custom_label_text(cfg, &cfg.bottom_label, &cfg.bottom_label_font_family, cfg.bottom_label_bold, &cfg.bottom_label_align, q_left, total_w, q_right, cursor_y, bot_lbl_mm, scale));
+            cursor_y += bot_lbl_mm * 0.25;
         }
 
         let total_h = cursor_y + q_bot;
@@ -725,7 +716,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
     } else {
         (cfg.font_size_pt.clamp(4.0, 48.0) * PT_TO_MM) * scale
     };
-    let custom_lbl_mm = (cfg.custom_label_size_pt.clamp(4.0, 48.0) * PT_TO_MM) * scale;
+    let _custom_lbl_mm = (cfg.custom_label_size_pt.clamp(4.0, 48.0) * PT_TO_MM) * scale;
 
     let q_def = (enc.quiet_zone_modules as f64) * x_mm;
     let q_left = if cfg.auto_quiet_zone { q_def } else { cfg.quiet_left_mm.max(0.0) };
@@ -743,17 +734,9 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
     let mut frames = Vec::new();
 
     if !cfg.top_label.trim().is_empty() {
-        cursor_y += custom_lbl_mm;
-        texts.push(TextMm {
-            text: cfg.top_label.trim().to_string(),
-            x: total_w / 2.0,
-            y: cursor_y,
-            font_size_mm: custom_lbl_mm,
-            align: "center".into(),
-            letter_spacing_mm: 0.05 * scale,
-            font_family: cfg.font_family.clone(),
-        });
-        cursor_y += 1.0 * scale;
+        cursor_y += top_lbl_mm;
+        texts.push(custom_label_text(cfg, &cfg.top_label, &cfg.top_label_font_family, cfg.top_label_bold, &cfg.top_label_align, q_left, total_w, q_right, cursor_y, top_lbl_mm, scale));
+        cursor_y += cfg.top_label_distance_mm.clamp(0.0, 15.0) * scale;
     }
 
     if cfg.show_text && !cfg.text_under_barcode {
@@ -766,6 +749,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             align: "center".into(),
             letter_spacing_mm: 0.0,
             font_family: cfg.font_family.clone(),
+            bold: false,
         });
         cursor_y += cfg.text_distance_mm.max(0.2) * scale;
     }
@@ -814,22 +798,15 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             align: "center".into(),
             letter_spacing_mm: 0.0,
             font_family: cfg.font_family.clone(),
+            bold: false,
         });
         cursor_y += font_mm * 0.25;
     }
 
     if !cfg.bottom_label.trim().is_empty() {
-        cursor_y += 1.0 * scale + custom_lbl_mm;
-        texts.push(TextMm {
-            text: cfg.bottom_label.trim().to_string(),
-            x: total_w / 2.0,
-            y: cursor_y,
-            font_size_mm: custom_lbl_mm,
-            align: "center".into(),
-            letter_spacing_mm: 0.05 * scale,
-            font_family: cfg.font_family.clone(),
-        });
-        cursor_y += custom_lbl_mm * 0.25;
+        cursor_y += cfg.bottom_label_distance_mm.clamp(0.0, 15.0) * scale + bot_lbl_mm;
+        texts.push(custom_label_text(cfg, &cfg.bottom_label, &cfg.bottom_label_font_family, cfg.bottom_label_bold, &cfg.bottom_label_align, q_left, total_w, q_right, cursor_y, bot_lbl_mm, scale));
+        cursor_y += bot_lbl_mm * 0.25;
     }
 
     let total_h = cursor_y + q_bot;

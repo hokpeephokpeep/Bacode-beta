@@ -1,5 +1,5 @@
 use crate::models::{BarcodeConfig, BarcodeGeometry, PrepressReport};
-use crate::winfont::{extract_text_outlines_mm, rasterize_outlines_rgba, resolve_font_face, OutlineCmd};
+use crate::winfont::{extract_text_outlines_mm_styled, rasterize_outlines_rgba, resolve_font_face, OutlineCmd};
 use std::fmt::Write as _;
 
 pub fn is_online_workflow(cfg: &BarcodeConfig) -> bool {
@@ -308,15 +308,21 @@ pub fn render_svg(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
     }
 
     for t in &geom.texts {
-        if let Some(cmds) = extract_text_outlines_mm(
-            &t.text,
-            &t.font_family,
-            t.font_size_mm,
-            t.x,
-            t.y,
-            &t.align,
-            t.letter_spacing_mm,
-        ) {
+        let outlined = if cfg.create_outlines {
+            extract_text_outlines_mm_styled(
+                &t.text,
+                &t.font_family,
+                t.font_size_mm,
+                t.x,
+                t.y,
+                &t.align,
+                t.letter_spacing_mm,
+                t.bold,
+            )
+        } else {
+            None
+        };
+        if let Some(cmds) = outlined {
             if cmds.is_empty() {
                 continue;
             }
@@ -353,7 +359,9 @@ pub fn render_svg(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
                 "right" => "end",
                 _ => "middle",
             };
-            let fallback_weight = if matches!(t.font_family.as_str(), "OCR-B" | "OCR-A") {
+            let fallback_weight = if t.bold {
+                "700"
+            } else if matches!(t.font_family.as_str(), "OCR-B" | "OCR-A") {
                 "400"
             } else {
                 "600"
@@ -529,7 +537,7 @@ pub fn rasterize_rgba(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> (Vec<u8>, 
 
     // Rasterize exact vector outlines at 8x8 supersampling (100% identical to SVG/PDF/EPS)
     for t in &geom.texts {
-        if let Some(cmds) = extract_text_outlines_mm(
+        if let Some(cmds) = extract_text_outlines_mm_styled(
             &t.text,
             &t.font_family,
             t.font_size_mm,
@@ -537,6 +545,7 @@ pub fn rasterize_rgba(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> (Vec<u8>, 
             t.y,
             &t.align,
             t.letter_spacing_mm,
+            t.bold,
         ) {
             rasterize_outlines_rgba(&mut rgba, pw, ph, &cmds, px_per_mm, fg);
         }
@@ -700,7 +709,7 @@ pub fn render_eps(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
     }
 
     for t in &geom.texts {
-        if let Some(cmds) = extract_text_outlines_mm(
+        if let Some(cmds) = extract_text_outlines_mm_styled(
             &t.text,
             &t.font_family,
             t.font_size_mm,
@@ -708,6 +717,7 @@ pub fn render_eps(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
             t.y,
             &t.align,
             t.letter_spacing_mm,
+            t.bold,
         ) {
             if cmds.is_empty() {
                 continue;
@@ -859,7 +869,7 @@ pub fn render_pdf(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> Vec<u8> {
     }
 
     for t in &geom.texts {
-        if let Some(cmds) = extract_text_outlines_mm(
+        if let Some(cmds) = extract_text_outlines_mm_styled(
             &t.text,
             &t.font_family,
             t.font_size_mm,
@@ -867,6 +877,7 @@ pub fn render_pdf(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> Vec<u8> {
             t.y,
             &t.align,
             t.letter_spacing_mm,
+            t.bold,
         ) {
             if cmds.is_empty() {
                 continue;
@@ -1184,5 +1195,26 @@ mod tests {
         assert_eq!(vb, "0 0 24 24");
         assert!(inner.contains("<circle"));
         assert!(root_attrs.contains(r##"fill="#0866FF""##));
+    }
+
+    #[test]
+    fn svg_create_outlines_toggle_and_price_label_font() {
+        let mut cfg = BarcodeConfig::default();
+        cfg.symbology = "ean-13".into();
+        cfg.data = "8857200707558".into();
+        cfg.bottom_label = "50.-".into();
+        cfg.bottom_label_font_family = "Prompt".into();
+        cfg.bottom_label_bold = true;
+        cfg.create_outlines = true;
+        let geom = build_geometry(&cfg).unwrap();
+        let svg_outlined = render_svg(&geom, &cfg);
+        assert!(svg_outlined.contains(r#"fill-rule="nonzero""#));
+        assert!(!svg_outlined.contains("<text "));
+
+        cfg.create_outlines = false;
+        let svg_editable = render_svg(&geom, &cfg);
+        assert!(svg_editable.contains("<text "));
+        assert!(svg_editable.contains("50.-"));
+        assert!(svg_editable.contains(r#"font-weight="700""#));
     }
 }
