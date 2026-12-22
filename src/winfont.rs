@@ -1,14 +1,72 @@
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
+use std::sync::Once;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::LPARAM;
 use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateFontW, DeleteDC, DeleteObject, EnumFontFamiliesExW,
-    GetGlyphOutlineW, SelectObject, ANTIALIASED_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET,
-    DEFAULT_PITCH, FF_DONTCARE, FIXED, FW_MEDIUM, FW_SEMIBOLD, GGO_BEZIER, GLYPHMETRICS, LOGFONTW,
-    MAT2, OUT_TT_PRECIS, TTPOLYCURVE, TTPOLYGONHEADER, TT_PRIM_CSPLINE, TT_PRIM_LINE,
-    TT_PRIM_QSPLINE,
+    AddFontMemResourceEx, AddFontResourceExW, CreateCompatibleDC, CreateFontW, DeleteDC,
+    DeleteObject, EnumFontFamiliesExW, GetGlyphOutlineW, SelectObject, ANTIALIASED_QUALITY,
+    CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH, FF_DONTCARE, FIXED, FR_PRIVATE,
+    FW_MEDIUM, FW_SEMIBOLD, GGO_BEZIER, GLYPHMETRICS, LOGFONTW, MAT2, OUT_TT_PRECIS,
+    TTPOLYCURVE, TTPOLYGONHEADER, TT_PRIM_CSPLINE, TT_PRIM_LINE, TT_PRIM_QSPLINE,
 };
+
+static BUNDLED_FONTS_INIT: Once = Once::new();
+
+fn ensure_bundled_fonts_loaded() {
+    BUNDLED_FONTS_INIT.call_once(|| {
+        let mut loaded_any = false;
+        let mut dirs = Vec::new();
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(p) = exe.parent() {
+                dirs.push(p.join("assets").join("fonts"));
+            }
+        }
+        dirs.push(std::path::PathBuf::from("assets/fonts"));
+
+        for dir in dirs {
+            if let Ok(entries) = std::fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    let is_font = path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| matches!(e.to_ascii_lowercase().as_str(), "ttf" | "otf"))
+                        .unwrap_or(false);
+                    if is_font {
+                        let wide = to_wide_null(&path.to_string_lossy());
+                        unsafe {
+                            if AddFontResourceExW(PCWSTR(wide.as_ptr()), FR_PRIVATE, None) > 0 {
+                                loaded_any = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if !loaded_any {
+            const OCRB_BYTES: &[u8] = include_bytes!("../assets/fonts/OCR-B.ttf");
+            const OCRA_BYTES: &[u8] = include_bytes!("../assets/fonts/ocra.ttf");
+            unsafe {
+                let mut n1: u32 = 0;
+                let _ = AddFontMemResourceEx(
+                    OCRB_BYTES.as_ptr() as *const _,
+                    OCRB_BYTES.len() as u32,
+                    None,
+                    &mut n1,
+                );
+                let mut n2: u32 = 0;
+                let _ = AddFontMemResourceEx(
+                    OCRA_BYTES.as_ptr() as *const _,
+                    OCRA_BYTES.len() as u32,
+                    None,
+                    &mut n2,
+                );
+            }
+        }
+    });
+}
 
 fn to_wide_null(s: &str) -> Vec<u16> {
     OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
@@ -45,9 +103,10 @@ fn is_font_installed(hdc: windows::Win32::Graphics::Gdi::HDC, face: &str) -> boo
 }
 
 pub fn resolve_font_face(family: &str) -> &'static str {
+    ensure_bundled_fonts_loaded();
     let candidates: &[&str] = match family {
-        "OCR-B" => &["OCRB", "OCR-B", "OCRB Bar Code Pro", "OCR B Std", "OCR-B 10 BT", "Cascadia Mono", "Consolas", "Courier New"],
-        "OCR-A" => &["OCR A Extended", "OCR A Std", "OCRA Bar Code Pro", "OCR-A", "OCRA", "Cascadia Mono", "Consolas", "Courier New"],
+        "OCR-B" => &["OCR-B", "OCRB", "OCRB Bar Code Pro", "OCR B Std", "OCR-B 10 BT", "Cascadia Mono", "Consolas", "Courier New"],
+        "OCR-A" => &["ocra", "OCR A Extended", "OCR A Std", "OCRA Bar Code Pro", "OCR-A", "OCRA", "Cascadia Mono", "Consolas", "Courier New"],
         "Cascadia Mono" => &["Cascadia Mono", "Cascadia Code", "Consolas", "Courier New"],
         "Cascadia Code" => &["Cascadia Code", "Cascadia Mono", "Consolas", "Courier New"],
         "Consolas" => &["Consolas", "Cascadia Mono", "Courier New"],
@@ -65,7 +124,7 @@ pub fn resolve_font_face(family: &str) -> &'static str {
         "Inter" => &["Inter", "Segoe UI", "Arial"],
         "Roboto" => &["Roboto", "Segoe UI", "Arial"],
         "Segoe UI" => &["Segoe UI", "Arial"],
-        _ => &["OCRB", "OCR-B", "OCRB Bar Code Pro", "Cascadia Mono", "Consolas", "Courier New"],
+        _ => &["OCR-B", "OCRB", "OCRB Bar Code Pro", "Cascadia Mono", "Consolas", "Courier New"],
     };
     unsafe {
         let hdc = CreateCompatibleDC(None);
@@ -474,5 +533,19 @@ pub fn rasterize_outlines_rgba(
                 rgba[idx + 3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_ocr_fonts_resolve_and_outline() {
+        assert_eq!(resolve_font_face("OCR-B"), "OCR-B");
+        assert_eq!(resolve_font_face("OCR-A"), "ocra");
+        let cmds = extract_text_outlines_mm("8857200707558", "OCR-B", 3.2, 10.0, 10.0, "center", 0.0)
+            .expect("OCR-B outlines");
+        assert!(!cmds.is_empty());
     }
 }

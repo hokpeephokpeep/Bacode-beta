@@ -277,12 +277,12 @@ BEGIN
   BEGIN
     BLOCK "040904b0"
     BEGIN
-      VALUE "CompanyName", "Bacode Studio"
-      VALUE "FileDescription", "Bacode Studio - Modern Barcode & 2D Code Generator"
+      VALUE "CompanyName", "Barcode Studio"
+      VALUE "FileDescription", "Barcode Studio"
       VALUE "FileVersion", "1.1.0"
       VALUE "InternalName", "bacode-studio"
       VALUE "OriginalFilename", "bacode-studio.exe"
-      VALUE "ProductName", "Bacode Studio"
+      VALUE "ProductName", "Barcode Studio"
       VALUE "ProductVersion", "1.1.0"
     END
   END

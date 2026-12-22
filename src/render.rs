@@ -193,7 +193,6 @@ pub fn all_brand_logo_svgs() -> Vec<(&'static str, String)> {
         "facebook",
         "instagram",
         "line",
-        "line-at",
         "tiktok",
         "youtube",
         "x",
@@ -201,14 +200,14 @@ pub fn all_brand_logo_svgs() -> Vec<(&'static str, String)> {
         "threads",
         "wechat",
         "github",
-        "spotify",
         "google",
         "google-maps",
         "promptpay",
         "wifi",
         "hotspot",
         "vcard",
-        "cv",
+        "website",
+        "link",
     ];
     BRANDS
         .iter()
@@ -241,24 +240,21 @@ fn load_brand_logo_raw(brand: &str) -> Option<String> {
         "facebook" => Some(include_str!("../assets/logos/facebook.svg")),
         "instagram" => Some(include_str!("../assets/logos/instagram.svg")),
         "line" => Some(include_str!("../assets/logos/line.svg")),
-        "line-at" => Some(include_str!("../assets/logos/line-at.svg")),
         "tiktok" => Some(include_str!("../assets/logos/tiktok.svg")),
         "youtube" => Some(include_str!("../assets/logos/youtube.svg")),
         "x" => Some(include_str!("../assets/logos/x.svg")),
-        "linkedin" => Some(include_str!("../assets/logos/linkedin.svg")),
         "whatsapp" => Some(include_str!("../assets/logos/whatsapp.svg")),
-        "telegram" => Some(include_str!("../assets/logos/telegram.svg")),
         "threads" => Some(include_str!("../assets/logos/threads.svg")),
         "wechat" => Some(include_str!("../assets/logos/wechat.svg")),
         "github" => Some(include_str!("../assets/logos/github.svg")),
-        "spotify" => Some(include_str!("../assets/logos/spotify.svg")),
         "google" => Some(include_str!("../assets/logos/google.svg")),
         "google-maps" => Some(include_str!("../assets/logos/google-maps.svg")),
         "promptpay" => Some(include_str!("../assets/logos/promptpay.svg")),
         "wifi" => Some(include_str!("../assets/logos/wifi.svg")),
         "hotspot" => Some(include_str!("../assets/logos/hotspot.svg")),
         "vcard" => Some(include_str!("../assets/logos/vcard.svg")),
-        "cv" => Some(include_str!("../assets/logos/cv.svg")),
+        "website" => Some(include_str!("../assets/logos/website.svg")),
+        "link" => Some(include_str!("../assets/logos/link.svg")),
         _ => None,
     }?;
     Some(embedded.to_string())
@@ -1157,12 +1153,6 @@ mod tests {
         let svg = render_svg(&geom, &cfg);
         assert!(svg.contains(r#"<g id="barcode-logo">"#));
         assert!(svg.to_ascii_lowercase().contains("#06c755"));
-
-        cfg.qr_logo = "line-at".into();
-        let geom_at = build_geometry(&cfg).unwrap();
-        let svg_at = render_svg(&geom_at, &cfg);
-        assert!(svg_at.contains(r#"<g id="barcode-logo">"#));
-        assert!(svg_at.to_ascii_lowercase().contains("#06c755"));
     }
 
     #[test]

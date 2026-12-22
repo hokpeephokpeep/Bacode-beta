@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Bacode Studio</title>
+<title>Barcode Studio</title>
 <style>
   :root {
     --bg-app: #F8FAFC;
@@ -404,6 +404,103 @@
     height: 18px;
     display: block;
     pointer-events: none;
+  }
+
+  /* ===================== QR ECC RISK SLIDER ===================== */
+  .ecc-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 2px 0 10px;
+  }
+
+  .ecc-seg {
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: repeat(4, 1fr);
+    align-items: center;
+    padding: 2.5px;
+    border-radius: 999px;
+    width: 136px;
+    height: 26px;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 180ms ease;
+    background: #0EA5E9;
+  }
+
+  .ecc-seg[data-index="0"] { background: #EF4444; }
+  .ecc-seg[data-index="1"] { background: #F59E0B; }
+  .ecc-seg[data-index="2"] { background: #10B981; }
+  .ecc-seg[data-index="3"] { background: #0EA5E9; }
+
+  .ecc-seg-thumb {
+    position: absolute;
+    top: 2.5px;
+    left: 2.5px;
+    width: calc(25% - 1.25px);
+    height: calc(100% - 5px);
+    border-radius: 999px;
+    background: #FFFFFF;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    transition: transform 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .ecc-seg[data-index="0"] .ecc-seg-thumb { transform: translateX(0%); }
+  .ecc-seg[data-index="1"] .ecc-seg-thumb { transform: translateX(100%); }
+  .ecc-seg[data-index="2"] .ecc-seg-thumb { transform: translateX(200%); }
+  .ecc-seg[data-index="3"] .ecc-seg-thumb { transform: translateX(300%); }
+
+  .ecc-seg-opt {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.94);
+    transition: color 180ms ease;
+    white-space: nowrap;
+  }
+
+  .ecc-seg[data-index="0"] .ecc-seg-opt.active { color: #DC2626; }
+  .ecc-seg[data-index="1"] .ecc-seg-opt.active { color: #D97706; }
+  .ecc-seg[data-index="2"] .ecc-seg-opt.active { color: #059669; }
+  .ecc-seg[data-index="3"] .ecc-seg-opt.active { color: #0284C7; }
+
+  .ecc-seg-opt.muted {
+    opacity: 0.32;
+    cursor: not-allowed;
+  }
+
+  .telemetry {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    gap: 6px;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .density-capsules {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .density-cap {
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    line-height: 1.35;
+    white-space: nowrap;
   }
 
   /* ===================== GALLERY VIEW ===================== */
@@ -814,17 +911,16 @@
   }
 
   .canvas-footer {
-    min-height: 38px;
-    height: auto;
-    padding: 6px 14px;
+    height: 36px;
+    padding: 0 12px;
     background: var(--bg-panel);
     border-top: 1px solid var(--border);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 6px 12px;
-    font-size: 12px;
+    flex-wrap: nowrap;
+    gap: 8px;
+    font-size: 11.5px;
     color: var(--text-secondary);
   }
 
@@ -842,12 +938,14 @@
 
   .status-pill {
     font-family: var(--font-sans);
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
-    padding: 2px 9px;
+    padding: 2px 8px;
     border-radius: 999px;
     display: inline-block;
-    max-width: 240px;
+    flex: 0 1 auto;
+    min-width: 52px;
+    max-width: 150px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1480,6 +1578,101 @@
     pointer-events: none;
   }
 
+  /* Context Menu (Read / Create) */
+  #ctx-menu {
+    position: fixed;
+    z-index: 9500;
+    min-width: 196px;
+    padding: 5px;
+    border-radius: 9px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .ctx-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .ctx-item:hover {
+    background: var(--bg-subtle);
+  }
+
+  .ctx-item-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ctx-item-left svg {
+    width: 15px;
+    height: 15px;
+    color: var(--accent);
+  }
+
+  .ctx-kbd {
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+  }
+
+  /* Create Picker Modal */
+  .create-picker-box {
+    width: min(760px, 92vw);
+    max-height: 82vh;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .create-picker-head {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .create-picker-data {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    max-width: 440px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .create-picker-grid {
+    padding: 14px 18px;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 10px;
+  }
+
   .toast {
     background: #0F172A;
     color: #F8FAFC;
@@ -1535,12 +1728,12 @@
     <div class="topbar-left">
       <div class="brand">
         <span class="brand-mark" data-role="brand-mark"></span>
-        <span>Bacode Studio</span>
+        <span>Barcode Studio</span>
       </div>
       <div class="divider-v"></div>
-      <button class="btn hidden" data-action="back-gallery" data-i18n-tip="tip_back_gallery" data-tip="กลับไปหน้ารวมบาร์โค้ดทั้งหมด (ปุ่ม Esc)">
+      <button class="btn hidden" data-action="back-gallery" data-i18n-tip="tip_back_gallery" data-tip="ย้อนกลับ">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M19 12H5M12 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Gallery</span>
+        <span data-i18n="btn_back">ย้อนกลับ</span>
       </button>
     </div>
 
@@ -1567,6 +1760,7 @@
             </div>
           </div>
           <button class="menu-item" data-menu-action="open-settings"><span data-i18n="menu_settings">Settings</span></button>
+          <button class="menu-item" data-menu-action="check-update"><span data-i18n="menu_check_update">Check for Updates</span></button>
           <button class="menu-item" data-menu-action="open-about"><span data-i18n="menu_about">About</span></button>
         </div>
       </div>
@@ -1651,6 +1845,7 @@
           <span data-role="dimensions-label" data-i18n-tip="tip_dims_label" data-tip="ขนาดจริงของบาร์โค้ดเมื่อพิมพ์ (กว้าง × สูง หน่วยมิลลิเมตร)">38.10 × 15.77 mm</span>
           <span>·</span>
           <span data-role="pixels-label" data-i18n-tip="tip_px_label" data-tip="ขนาดพิกเซลของไฟล์ PNG ตามความละเอียด DPI ที่เลือก">450 × 186 px</span>
+          <span class="density-capsules hidden" data-role="density-capsules"></span>
         </div>
         <div class="zoom-bar">
           <button class="zoom-btn" data-zoom="out" data-i18n-tip="tip_zoom_out" data-tip="ย่อขนาดมุมมอง (-)">-</button>
@@ -1742,6 +1937,17 @@
 
           <div class="alert-box hidden" data-role="error-box"></div>
           <div class="hint-box" data-role="sym-hint"></div>
+
+          <div class="ecc-row hidden" data-group="qr-ecc-slider">
+            <span class="field-label" style="margin:0" data-i18n="lbl_ecc_slider">ECC</span>
+            <div class="ecc-seg" data-role="qr-ecc-seg" data-index="3" data-tip="ปลอดภัยที่สุด — กู้คืนได้ 30%">
+              <div class="ecc-seg-thumb"></div>
+              <span class="ecc-seg-opt" data-ecc-step="0">L</span>
+              <span class="ecc-seg-opt" data-ecc-step="1">M</span>
+              <span class="ecc-seg-opt" data-ecc-step="2">Q</span>
+              <span class="ecc-seg-opt active" data-ecc-step="3">H</span>
+            </div>
+          </div>
 
           <div class="grid-2" style="gap:8px">
             <button class="btn btn-outline" data-action="fix-errors" data-i18n-tip="tip_fix_errors" data-tip="แก้ไขรูปแบบข้อมูลและคำนวณเลขตรวจสอบ (Check Digit) ให้อัตโนมัติ">
@@ -1859,10 +2065,10 @@
           <div class="field-row" data-group="ec-level">
             <span class="field-label">Error correction</span>
             <select class="select" style="width:140px" data-bind="ecLevel">
-              <option value="L">Level L (Low)</option>
-              <option value="M">Level M (Standard)</option>
-              <option value="Q">Level Q (Quartile)</option>
-              <option value="H">Level H (High)</option>
+              <option value="L">Level L (7%)</option>
+              <option value="M">Level M (15%)</option>
+              <option value="Q">Level Q (25%)</option>
+              <option value="H">Level H (30% · Safest)</option>
             </select>
           </div>
           <div class="field-row">
@@ -2150,7 +2356,7 @@
         <div class="settings-panel hidden" data-settings-panel="about" id="settings-about-section">
           <div class="about-card">
             <div class="about-meta">
-              <div class="about-title" data-role="about-title">Bacode Studio v1.0.0</div>
+              <div class="about-title" data-role="about-title">Barcode Studio v1.0.0</div>
               <div class="about-sub" data-role="about-meta">By tonwtch · Built 2026-12-18</div>
               <div class="about-sub" data-i18n="lbl_about_desc" style="font-family:var(--font-sans);margin-top:4px">Fast, crisp Rust desktop Barcode &amp; 2D Code Studio</div>
             </div>
@@ -2159,12 +2365,44 @@
               <span>GitHub</span>
             </button>
           </div>
+          <div class="about-card" style="margin-top:12px;flex-wrap:wrap;gap:10px;">
+            <div class="about-meta" style="flex:1;min-width:180px;">
+              <div class="about-sub" data-role="update-status" style="font-family:var(--font-sans);font-size:12px;">-</div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-outline" data-action="check-update" data-i18n="btn_check_update">Check for Updates</button>
+              <button class="btn btn-primary hidden" data-action="apply-update" data-i18n="btn_apply_update">Update &amp; Rebuild</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
     <div class="settings-footer">
-      <button class="btn btn-outline" data-action="reset-settings" data-i18n="btn_reset_settings">Reset to Default</button>
+      <div class="dropdown" data-role="reset-menu-wrap" style="position:relative;">
+        <button type="button" class="btn btn-outline" data-action="toggle-reset-menu">
+          <span data-i18n="btn_reset_settings">Reset to Default</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" style="width:13px;height:13px"><polyline points="18 15 12 9 6 15"/></svg>
+        </button>
+        <div class="dropdown-menu hidden" data-role="reset-menu" style="left:0;right:auto;bottom:calc(100% + 6px);top:auto;min-width:215px;">
+          <button type="button" class="menu-item" data-reset-scope="ui" style="flex-direction:column;align-items:flex-start;gap:1px;">
+            <span style="font-weight:600;" data-i18n="reset_ui_title">UI</span>
+            <span class="sub" data-i18n="reset_ui_desc">Theme, language, view &amp; zoom</span>
+          </button>
+          <button type="button" class="menu-item" data-reset-scope="setting" style="flex-direction:column;align-items:flex-start;gap:1px;">
+            <span style="font-weight:600;" data-i18n="reset_setting_title">Setting</span>
+            <span class="sub" data-i18n="reset_setting_desc">Drag &amp; drop, DPI, default font</span>
+          </button>
+          <button type="button" class="menu-item" data-reset-scope="preset" style="flex-direction:column;align-items:flex-start;gap:1px;">
+            <span style="font-weight:600;" data-i18n="reset_preset_title">Preset</span>
+            <span class="sub" data-i18n="reset_preset_desc">Per-symbology custom values &amp; standards</span>
+          </button>
+          <button type="button" class="menu-item" data-reset-scope="all" style="flex-direction:column;align-items:flex-start;gap:1px;">
+            <span style="font-weight:600;color:var(--err);" data-i18n="reset_all_title">All</span>
+            <span class="sub" data-i18n="reset_all_desc">Reset UI, settings &amp; history</span>
+          </button>
+        </div>
+      </div>
       <div class="settings-footer-right">
         <button class="btn btn-outline" data-action="cancel-settings" data-i18n="btn_cancel">Cancel</button>
         <button class="btn btn-primary" data-action="save-settings" data-i18n="btn_save_settings">Save Settings</button>
@@ -2181,6 +2419,38 @@
       <button class="btn btn-outline" data-action="confirm-cancel">Cancel</button>
       <button class="btn btn-primary" data-action="confirm-ok">OK</button>
     </div>
+  </div>
+</div>
+
+<!-- CONTEXT MENU (Read / Create) -->
+<div id="ctx-menu" class="hidden" role="menu">
+  <button type="button" class="ctx-item" data-ctx-action="read">
+    <span class="ctx-item-left">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3"/><rect x="7" y="7" width="10" height="10" rx="1"/></svg>
+      <span>Read</span>
+    </span>
+    <span class="ctx-kbd">Alt+Shift+R</span>
+  </button>
+  <button type="button" class="ctx-item" data-ctx-action="create">
+    <span class="ctx-item-left">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+      <span>Create</span>
+    </span>
+    <span class="ctx-kbd">Alt+Shift+C</span>
+  </button>
+</div>
+
+<!-- CREATE CARD PICKER MODAL -->
+<div id="create-picker-modal" class="confirm-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="create-picker-box">
+    <div class="create-picker-head">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+        <span style="font-weight:650;font-size:14px;" data-role="create-picker-title">Select Barcode Type</span>
+        <span class="create-picker-data" data-role="create-picker-data"></span>
+      </div>
+      <button type="button" class="btn btn-outline" data-action="close-create-picker">Cancel</button>
+    </div>
+    <div class="create-picker-grid" data-role="create-picker-grid"></div>
   </div>
 </div>
 
@@ -2202,6 +2472,7 @@
     symbologies: [],
     brandLogos: {},
     customLogoLabels: {},
+    prevEcBeforeLogo: null,
     presets: [],
     history: {},
     draftByKey: {},
@@ -2240,7 +2511,7 @@
       textUnderBarcode: true,
       textDistanceMm: 1.0,
       codeSet: 'Auto',
-      ecLevel: 'M',
+      ecLevel: 'H',
       includeChecksum: true,
       autoBarHeight: true,
       barHeightMm: 8.0,
@@ -2338,6 +2609,14 @@
       lbl_default_font: 'ฟอนต์เริ่มต้น',
       lbl_default_dpi: 'ความละเอียดเริ่มต้น',
       btn_reset_settings: 'คืนค่าเริ่มต้น',
+      reset_ui_title: 'UI (หน้าตาและมุมมอง)',
+      reset_ui_desc: 'ธีม, ภาษา, หมวดหมู่, การซูม',
+      reset_setting_title: 'Setting (การตั้งค่า)',
+      reset_setting_desc: 'Drag & Drop, DPI, ฟอนต์เริ่มต้น',
+      reset_preset_title: 'Preset (ค่าแต่ละประเภท)',
+      reset_preset_desc: 'คืนค่าที่ปรับแต่งไว้ในแต่ละประเภทเป็นมาตรฐานสากล',
+      reset_all_title: 'All (ทั้งหมด)',
+      reset_all_desc: 'คืนค่า UI, การตั้งค่า และประวัติทั้งหมด',
       btn_cancel: 'ยกเลิก',
       btn_save_settings: 'บันทึก',
       menu_theme: 'รูปแบบ',
@@ -2346,16 +2625,21 @@
       menu_lang: 'ภาษา',
       menu_settings: 'ตั้งค่า',
       menu_about: 'เกี่ยวกับ',
+      menu_check_update: 'ตรวจสอบอัปเดต',
+      btn_check_update: 'ตรวจสอบอัปเดต',
+      btn_apply_update: 'อัปเดตและสร้างไฟล์ใหม่',
       opt_light: 'สว่าง',
       opt_dark: 'มืด',
       lbl_about_desc: 'โปรแกรมสร้างบาร์โค้ดและ QR ภาษา Rust น้ำหนักเบา คมชัดระดับโรงพิมพ์',
+      lbl_ecc_slider: 'ECC',
       ph_gallery_search: 'Code-128, EAN-13, QR...',
       ph_addon: '51000 หรือ 12',
       ph_customer: 'ชื่อลูกค้า / โปรเจกต์',
       ph_comments: 'หมายเหตุงานพิมพ์ / ฉลาก',
       ph_top_label: 'ชื่อสินค้า / แผนก',
       ph_bottom_label: 'ราคา / Lot / รหัสครุภัณฑ์',
-      tip_back_gallery: 'กลับหน้าหลัก',
+      btn_back: 'ย้อนกลับ',
+      tip_back_gallery: 'ย้อนกลับ',
       tip_toggle_theme: 'สลับธีมสว่าง / มืด',
       tip_open_settings: 'ตั้งค่า',
       tip_gallery_search: 'ค้นหาชนิดบาร์โค้ด',
@@ -2461,6 +2745,14 @@
       lbl_default_font: 'Default Font',
       lbl_default_dpi: 'Default Resolution',
       btn_reset_settings: 'Reset to Default',
+      reset_ui_title: 'UI',
+      reset_ui_desc: 'Theme, language, view & zoom',
+      reset_setting_title: 'Setting',
+      reset_setting_desc: 'Drag & drop, DPI, default font',
+      reset_preset_title: 'Preset',
+      reset_preset_desc: 'Reset custom per-symbology values to standards',
+      reset_all_title: 'All',
+      reset_all_desc: 'Reset UI, settings & history',
       btn_cancel: 'Cancel',
       btn_save_settings: 'Save',
       menu_theme: 'Theme',
@@ -2469,16 +2761,21 @@
       menu_lang: 'Language',
       menu_settings: 'Settings',
       menu_about: 'About',
+      menu_check_update: 'Check for Updates',
+      btn_check_update: 'Check for Updates',
+      btn_apply_update: 'Update & Rebuild',
       opt_light: 'Light',
       opt_dark: 'Dark',
       lbl_about_desc: 'Fast, crisp Rust desktop Barcode & 2D Code Studio',
+      lbl_ecc_slider: 'ECC',
       ph_gallery_search: 'Code-128, EAN-13, QR...',
       ph_addon: '51000 or 12',
       ph_customer: 'Customer / Project',
       ph_comments: 'Prepress / label notes',
       ph_top_label: 'Product Title / Department',
       ph_bottom_label: 'Price / Lot / Asset Tag',
-      tip_back_gallery: 'Back to Gallery',
+      btn_back: 'Back',
+      tip_back_gallery: 'Back',
       tip_toggle_theme: 'Toggle Light / Dark theme',
       tip_open_settings: 'Settings',
       tip_gallery_search: 'Search symbologies',
@@ -2831,12 +3128,59 @@
     } catch (_) {}
   }
 
+  function standardDefaultConfig(meta) {
+    const isEpc = meta.id === 'epc-qr';
+    const isBearer = meta.id === 'itf-14';
+    return {
+      symbology: meta.id,
+      data: meta.defaultData,
+      addon: meta.defaultAddon || '',
+      showText: true,
+      textUnderBarcode: true,
+      autoFontSize: true,
+      fontSizePt: 10.0,
+      fontFamily: resolveDefaultFont(meta),
+      textDistanceMm: 1.0,
+      autoBarHeight: true,
+      barHeightMm: meta.id === 'ean-8' ? 18.2 : 22.85,
+      scalePercent: 100.0,
+      lightMarginIndicator: false,
+      bearerBars: isBearer,
+      codeSet: 'Auto',
+      ecLevel: isEpc ? 'M' : 'H',
+      includeChecksum: true,
+      barWidthAdjustmentMm: 0.0,
+      resolutionDpi: (state.settings && state.settings.defaultDpi) || 600,
+      frontColor: '#000000',
+      backColor: '#FFFFFF',
+      transparentBg: false,
+      outputWorkflow: 'print',
+      k100Overprint: true,
+      topLabel: '',
+      bottomLabel: '',
+      customLabelSizePt: 9.0,
+      autoQuietZone: true,
+      quietLeftMm: 3.0,
+      quietRightMm: 3.0,
+      quietTopMm: 2.0,
+      quietBottomMm: 2.0,
+      showCropMarks: false,
+      qrLogo: 'none',
+      customer: '',
+      comments: '',
+      wifi: { ssid: 'Office_WiFi_5G', password: 'SecurePassword123', security: 'WPA', hidden: false },
+      vcard: { fullName: 'Somchai Jaidee', org: 'Bacode Studio', title: 'Prepress Engineer', phone: '+66 81 234 5678', email: 'hello@bacode.studio', website: 'https://bacode.studio', address: 'Bangkok, Thailand' },
+      epc: { beneficiary: 'Bacode Studio Co., Ltd.', iban: 'DE89370400440532013000', bic: 'COBADEFFXXX', amountEur: '49.90', reference: 'INV-2026-001' }
+    };
+  }
+
   function selectSymbology(symId, forceDefault = false) {
     const meta = state.symbologies.find(s => s.id === symId);
     if (!meta) return;
     const draftKey = `sym:${symId}`;
     if (forceDefault) {
       delete state.draftByKey[draftKey];
+      state.prevEcBeforeLogo = null;
       try {
         sessionStorage.setItem('bacode_draft_cache', JSON.stringify(state.draftByKey));
       } catch (_) {}
@@ -2846,22 +3190,15 @@
     } else if (!forceDefault && state.history[symId]) {
       state.config = JSON.parse(JSON.stringify(state.history[symId]));
     } else {
-      state.config.symbology = meta.id;
-      state.config.data = meta.defaultData;
-      state.config.addon = meta.defaultAddon || '';
-      state.config.fontFamily = resolveDefaultFont(meta);
-      state.config.resolutionDpi = (state.settings && state.settings.defaultDpi) || 300;
-      state.config.autoBarHeight = true;
-      state.config.autoFontSize = true;
-      state.config.autoQuietZone = true;
-      state.config.qrLogo = 'none';
+      state.config = standardDefaultConfig(meta);
     }
     state.autoFit = true;
   }
 
-  function openEditor() {
+  function openEditor(fromPicker = false) {
     state.autoFit = true;
     state.view = 'editor';
+    state.openedFromCreatePicker = Boolean(fromPicker && state.lastCreatePickerResult);
     qs('#gallery-view').classList.add('hidden');
     qs('#editor-view').classList.remove('hidden');
     qs('[data-action="back-gallery"]').classList.remove('hidden');
@@ -2876,6 +3213,7 @@
       saveDraftCache();
     }
     state.view = 'gallery';
+    state.openedFromCreatePicker = false;
     qs('#editor-view').classList.add('hidden');
     qs('#gallery-view').classList.remove('hidden');
     qs('[data-action="back-gallery"]').classList.add('hidden');
@@ -2926,6 +3264,9 @@
     const isEpc = c.symbology === 'epc-qr';
     const isQrBrand = isWifi || isVcard || isEpc || c.symbology === 'qr-code';
     qs('[data-group="qr-logo"]').classList.toggle('hidden', !isQrBrand);
+    const isQrEccSlider = Boolean((isQrBrand || c.symbology === 'micro-qr') && !isEpc);
+    qs('[data-group="qr-ecc-slider"]').classList.toggle('hidden', !isQrEccSlider);
+    syncEccSliderUI();
     qs('[data-group="raw-data"]').classList.toggle('hidden', isWifi || isVcard || isEpc);
     qs('[data-group="wifi"]').classList.toggle('hidden', !isWifi);
     qs('[data-group="vcard"]').classList.toggle('hidden', !isVcard);
@@ -2974,15 +3315,30 @@
       if (res.warning) {
         pill.className = 'status-pill status-warn';
         pill.textContent = res.warning;
+        pill.setAttribute('data-tip', res.warning);
       } else {
         pill.className = 'status-pill status-ok';
         pill.textContent = 'Valid';
+        pill.setAttribute('data-tip', currentLang() === 'th' ? 'สถานะความถูกต้องของรหัสบาร์โค้ด' : 'Validation status');
       }
 
       qs('[data-role="dimensions-label"]').textContent =
-        `${res.widthMm.toFixed(2)} × ${res.heightMm.toFixed(2)} mm`;
+        `${res.widthMm.toFixed(2)}×${res.heightMm.toFixed(2)}mm`;
       qs('[data-role="pixels-label"]').textContent =
-        `${res.pixelWidth} × ${res.pixelHeight} px @ ${Math.round(state.config.resolutionDpi)} DPI`;
+        `${res.pixelWidth}×${res.pixelHeight}px @${Math.round(state.config.resolutionDpi)}`;
+      const densityWrap = qs('[data-role="density-capsules"]');
+      if (densityWrap) {
+        if (res.densityInfo) {
+          densityWrap.innerHTML = res.densityInfo
+            .split('|')
+            .map(part => `<span class="density-cap">${escapeHtml(part.trim())}</span>`)
+            .join('');
+          densityWrap.classList.remove('hidden');
+        } else {
+          densityWrap.innerHTML = '';
+          densityWrap.classList.add('hidden');
+        }
+      }
 
       if (state.autoFit) {
         fitZoomToViewport(res.widthMm, res.heightMm);
@@ -2990,11 +3346,26 @@
         applyZoom();
       }
     } else {
-      errBox.textContent = res.error || 'Invalid input for this barcode standard';
+      errBox.textContent = translateErrorMessage(res.error);
       errBox.classList.remove('hidden');
       pill.className = 'status-pill status-err';
-      pill.textContent = 'Check input';
+      pill.textContent = (state.settings && state.settings.language === 'th') ? 'ตรวจสอบข้อมูล' : 'Check input';
     }
+  }
+
+  function translateErrorMessage(msg) {
+    const isTh = state.settings && state.settings.language === 'th';
+    if (!msg) return isTh ? 'ข้อมูลไม่ถูกต้องสำหรับมาตรฐานบาร์โค้ดนี้' : 'Invalid input for this barcode standard';
+    if (!isTh) return msg;
+    let m = msg.match(/^Invalid (.+?) check digit: got (\d+), expected (\d+)$/);
+    if (m) {
+      return `เลขตรวจสอบ (Check Digit) ของ ${m[1]} ไม่ถูกต้อง: ได้ ${m[2]} แต่ควรเป็น ${m[3]}`;
+    }
+    m = msg.match(/^GS1 AI \(([^)]+)\) check digit mismatch: got (\d+), expected (\d+)$/);
+    if (m) {
+      return `เลขตรวจสอบ (Check Digit) ของ GS1 AI (${m[1]}) ไม่ตรง: ได้ ${m[2]} แต่ควรเป็น ${m[3]}`;
+    }
+    return msg;
   }
 
   function fitZoomToViewport(wMm, hMm) {
@@ -3022,25 +3393,24 @@
 
   const LOGO_ITEMS = [
     { id: 'none', label: 'None' },
-    { id: 'facebook', label: 'Facebook' },
-    { id: 'instagram', label: 'Instagram' },
+    { id: 'google-maps', label: 'Google Maps' },
+    { id: 'google', label: 'Google' },
     { id: 'line', label: 'LINE' },
-    { id: 'line-at', label: 'LINE@' },
+    { id: 'facebook', label: 'Facebook' },
     { id: 'tiktok', label: 'TikTok' },
+    { id: 'instagram', label: 'Instagram' },
     { id: 'youtube', label: 'YouTube' },
     { id: 'x', label: 'X (Twitter)' },
-    { id: 'whatsapp', label: 'WhatsApp' },
     { id: 'threads', label: 'Threads' },
+    { id: 'whatsapp', label: 'WhatsApp' },
     { id: 'wechat', label: 'WeChat' },
-    { id: 'github', label: 'GitHub' },
-    { id: 'spotify', label: 'Spotify' },
-    { id: 'google', label: 'Google' },
-    { id: 'google-maps', label: 'Google Maps' },
     { id: 'promptpay', label: 'PromptPay' },
+    { id: 'link', label: 'Link' },
     { id: 'wifi', label: 'Wi-Fi' },
     { id: 'hotspot', label: 'Hotspot' },
     { id: 'vcard', label: 'vCard' },
-    { id: 'cv', label: 'CV' },
+    { id: 'website', label: 'Website' },
+    { id: 'github', label: 'GitHub' },
     { id: '__browse__', label: 'Browse...' }
   ];
 
@@ -3108,6 +3478,77 @@
     }
   }
 
+  function eccLevelToStep(ec) {
+    if (ec === 'L') return 0;
+    if (ec === 'M') return 1;
+    if (ec === 'Q') return 2;
+    return 3;
+  }
+
+  function stepToEccLevel(step) {
+    if (step <= 0) return 'L';
+    if (step === 1) return 'M';
+    if (step === 2) return 'Q';
+    return 'H';
+  }
+
+  function syncEccSliderUI() {
+    const seg = qs('[data-role="qr-ecc-seg"]');
+    if (!seg) return;
+    const hasLogo = Boolean(state.config.qrLogo && state.config.qrLogo !== 'none');
+    const minStep = hasLogo ? 3 : 0;
+    const effectiveEc = hasLogo ? 'H' : state.config.ecLevel;
+    const step = eccLevelToStep(effectiveEc);
+    seg.setAttribute('data-index', String(step));
+    const isTh = currentLang() === 'th';
+    const labels = isTh
+      ? [
+          'เสี่ยงสูง — กู้คืนได้ 7%',
+          'มาตรฐาน — กู้คืนได้ 15%',
+          'ดี — กู้คืนได้ 25%',
+          'ปลอดภัยที่สุด — กู้คืนได้ 30%'
+        ]
+      : [
+          'High risk — 7% recovery',
+          'Standard — 15% recovery',
+          'Good — 25% recovery',
+          'Safest — 30% recovery'
+        ];
+    const tip = hasLogo
+      ? (isTh ? `${labels[step]} (ล็อกสำหรับ Logo)` : `${labels[step]} (locked for Logo)`)
+      : labels[step];
+    seg.setAttribute('data-tip', tip);
+    seg.querySelectorAll('.ecc-seg-opt').forEach(opt => {
+      const optStep = Number(opt.getAttribute('data-ecc-step'));
+      opt.classList.toggle('active', optStep === step);
+      opt.classList.toggle('muted', optStep < minStep);
+    });
+    const ecSel = qs('[data-bind="ecLevel"]');
+    if (ecSel) {
+      Array.from(ecSel.options).forEach(o => {
+        o.disabled = hasLogo && o.value !== 'H';
+      });
+      if (hasLogo) ecSel.value = 'H';
+    }
+  }
+
+  function applyQrLogoSelection(newLogo) {
+    const prevHasLogo = Boolean(state.config.qrLogo && state.config.qrLogo !== 'none');
+    const nextHasLogo = Boolean(newLogo && newLogo !== 'none');
+    if (!prevHasLogo && nextHasLogo) {
+      state.prevEcBeforeLogo = state.config.ecLevel || 'H';
+      state.config.ecLevel = 'H';
+    } else if (prevHasLogo && !nextHasLogo) {
+      if (state.prevEcBeforeLogo) {
+        state.config.ecLevel = state.prevEcBeforeLogo;
+        state.prevEcBeforeLogo = null;
+      }
+    }
+    state.config.qrLogo = newLogo;
+    syncFormFromState();
+    scheduleRender();
+  }
+
   function bindEvents() {
     // Hamburger Menu (hover open + click toggle)
     const mainMenuWrap = qs('[data-role="main-menu-wrap"]');
@@ -3149,6 +3590,9 @@
         mainMenu.classList.add('hidden');
         if (act === 'open-settings') {
           openSettingsTab('drag');
+        } else if (act === 'check-update') {
+          openSettingsTab('about');
+          runCheckUpdate();
         } else if (act === 'open-about') {
           openSettingsTab('about');
         }
@@ -3156,7 +3600,13 @@
     });
 
     // Navigation
-    qs('[data-action="back-gallery"]').addEventListener('click', openGallery);
+    qs('[data-action="back-gallery"]').addEventListener('click', () => {
+      if (state.openedFromCreatePicker && state.lastCreatePickerResult) {
+        openCreateMatches(state.lastCreatePickerResult);
+      } else {
+        openGallery();
+      }
+    });
 
     // Search
     qs('[data-role="gallery-search"]').addEventListener('input', (e) => {
@@ -3181,6 +3631,23 @@
       });
     });
 
+    // QR ECC risk segmented pill switch (L / M / Q / H)
+    const eccSeg = qs('[data-role="qr-ecc-seg"]');
+    if (eccSeg) {
+      eccSeg.addEventListener('click', (e) => {
+        const hasLogo = Boolean(state.config.qrLogo && state.config.qrLogo !== 'none');
+        const minStep = hasLogo ? 3 : 0;
+        const opt = e.target.closest('[data-ecc-step]');
+        const step = opt
+          ? Number(opt.getAttribute('data-ecc-step'))
+          : Math.max(minStep, (eccLevelToStep(state.config.ecLevel) + 1) % 4);
+        if (step < minStep) return;
+        state.config.ecLevel = stepToEccLevel(step);
+        syncFormFromState();
+        scheduleRender();
+      });
+    }
+
     // Logo icon grid dropdown
     const logoPicker = qs('[data-role="logo-picker"]');
     const logoMenu = qs('[data-role="logo-grid-menu"]');
@@ -3198,17 +3665,13 @@
         const r = await api('pick-logo', {});
         if (r && r.ok && r.logo) {
           if (r.label) state.customLogoLabels[r.logo] = r.label;
-          state.config.qrLogo = r.logo;
-          syncLogoPickerUI();
-          scheduleRender();
+          applyQrLogoSelection(r.logo);
         } else if (r && r.error) {
           toast(r.error);
         }
         return;
       }
-      state.config.qrLogo = id;
-      syncLogoPickerUI();
-      scheduleRender();
+      applyQrLogoSelection(id);
     });
     document.addEventListener('click', (e) => {
       if (logoPicker && !logoPicker.contains(e.target)) {
@@ -3396,6 +3859,55 @@
       settingsModal.classList.remove('hidden');
     }
 
+    async function runCheckUpdate() {
+      const statusEl = qs('[data-role="update-status"]');
+      const applyBtn = qs('[data-action="apply-update"]');
+      const checkBtn = qs('[data-action="check-update"]');
+      const isTh = currentLang() === 'th';
+      if (statusEl) statusEl.textContent = isTh ? 'กำลังตรวจสอบอัปเดตจาก Git...' : 'Checking Git for updates...';
+      if (applyBtn) applyBtn.classList.add('hidden');
+      if (checkBtn) checkBtn.disabled = true;
+      try {
+        const r = await api('check-update', {});
+        if (r && r.ok) {
+          if (r.hasUpdate) {
+            if (statusEl) {
+              statusEl.textContent = isTh
+                ? `พบอัปเดตใหม่ ${r.behindCount} รายการ (${r.localHash} → ${r.remoteHash}): ${r.latestMessage}`
+                : `Update available: ${r.behindCount} new commit(s) (${r.localHash} → ${r.remoteHash}): ${r.latestMessage}`;
+            }
+            if (applyBtn) applyBtn.classList.remove('hidden');
+          } else {
+            if (statusEl) {
+              statusEl.textContent = isTh
+                ? `เป็นเวอร์ชันล่าสุดแล้ว (${r.localHash})`
+                : `Up to date (${r.localHash})`;
+            }
+          }
+        } else {
+          if (statusEl) statusEl.textContent = (r && r.error) || (isTh ? 'ตรวจสอบอัปเดตไม่สำเร็จ' : 'Failed to check updates');
+        }
+      } finally {
+        if (checkBtn) checkBtn.disabled = false;
+      }
+    }
+
+    qs('[data-action="check-update"]').addEventListener('click', runCheckUpdate);
+    qs('[data-action="apply-update"]').addEventListener('click', async () => {
+      const statusEl = qs('[data-role="update-status"]');
+      const applyBtn = qs('[data-action="apply-update"]');
+      const isTh = currentLang() === 'th';
+      if (applyBtn) applyBtn.disabled = true;
+      if (statusEl) statusEl.textContent = isTh ? 'กำลังดึงอัปเดตและสร้างไฟล์ใหม่...' : 'Pulling update and rebuilding...';
+      const r = await api('apply-update', {});
+      if (r && r.ok) {
+        toast(isTh ? 'กำลังอัปเดตและสร้างไฟล์ใหม่ โปรแกรมจะเปิดใหม่อัตโนมัติ' : 'Updating and rebuilding. App will relaunch automatically.');
+      } else {
+        if (applyBtn) applyBtn.disabled = false;
+        if (statusEl) statusEl.textContent = (r && r.error) || (isTh ? 'อัปเดตไม่สำเร็จ' : 'Update failed');
+      }
+    });
+
     qs('[data-action="open-github"]').addEventListener('click', () => {
       const url = (state.appInfo && state.appInfo.github) || 'https://github.com/hokpeephokpeep/Barcode-beta';
       api('open-url', { url });
@@ -3429,16 +3941,50 @@
 
     qs('[data-action="open-hotfolder"]').addEventListener('click', () => api('open-hotfolder', {}));
 
-    qs('[data-action="reset-settings"]').addEventListener('click', async () => {
-      const r = await api('reset-settings', {});
-      if (r.ok && r.settings) {
-        state.settings = r.settings;
-        applySettingsToUI();
-        syncSettingsUI();
-        renderCategoryPills();
-        renderGalleryCards();
-        toast('Settings restored to default');
+    const resetMenu = qs('[data-role="reset-menu"]');
+    const resetMenuWrap = qs('[data-role="reset-menu-wrap"]');
+    qs('[data-action="toggle-reset-menu"]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetMenu.classList.toggle('hidden');
+    });
+    document.addEventListener('click', (e) => {
+      if (resetMenuWrap && !resetMenuWrap.contains(e.target)) {
+        resetMenu.classList.add('hidden');
       }
+    });
+    qsa('[data-reset-scope]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const scope = btn.getAttribute('data-reset-scope') || 'all';
+        resetMenu.classList.add('hidden');
+        const r = await api('reset-settings', { scope });
+        if (r.ok && r.settings) {
+          state.settings = r.settings;
+          if (scope === 'all' || scope === 'preset') {
+            state.history = {};
+            state.draftByKey = {};
+            state.prevEcBeforeLogo = null;
+            try { sessionStorage.removeItem('bacode_draft_cache'); } catch (_) {}
+            if (state.view === 'editor' && state.config && state.config.symbology) {
+              selectSymbology(state.config.symbology, true);
+              syncFormFromState();
+              requestRender();
+            }
+          }
+          applySettingsToUI();
+          syncSettingsUI();
+          renderCategoryPills();
+          renderGalleryCards();
+          const isTh = currentLang() === 'th';
+          const label = scope === 'ui'
+            ? 'UI'
+            : scope === 'setting'
+              ? 'Setting'
+              : scope === 'preset'
+                ? 'Preset'
+                : (isTh ? 'ทั้งหมด' : 'All');
+          toast(isTh ? `คืนค่าเริ่มต้น (${label}) แล้ว` : `Restored ${label} to default`);
+        }
+      });
     });
 
     qs('[data-action="save-settings"]').addEventListener('click', async () => {
@@ -3559,6 +4105,131 @@
       }
     });
 
+    function openDecodedResult(r) {
+      if (!r || !r.ok) {
+        if (r && !r.cancelled) toast((r && r.error) || 'No barcode detected');
+        return;
+      }
+      if (r.ocr && Array.isArray(r.matches)) {
+        openCreateMatches(r);
+        toast(`OCR: ${r.data}`);
+        return;
+      }
+      state.selectedId = r.symbology;
+      state.selectedPresetId = null;
+      selectSymbology(r.symbology, true);
+      state.config.data = r.data || '';
+      openEditor();
+      toast(`Read: ${r.symbology}`);
+    }
+
+    function openCreateMatches(r) {
+      if (!r || !r.ok) {
+        toast((r && r.error) || 'No text or clipboard data found');
+        return;
+      }
+      const matches = Array.isArray(r.matches) ? r.matches : [];
+      if (matches.length === 0) {
+        toast('No compatible barcode standard found for this data');
+        return;
+      }
+      if (matches.length === 1) {
+        const m = matches[0];
+        state.selectedId = m.id;
+        state.selectedPresetId = null;
+        selectSymbology(m.id, true);
+        state.config.data = r.data;
+        openEditor();
+        return;
+      }
+      if (state.view !== 'gallery') {
+        openGallery();
+      }
+      state.lastCreatePickerResult = r;
+      const modal = qs('#create-picker-modal');
+      const grid = qs('[data-role="create-picker-grid"]');
+      const dataEl = qs('[data-role="create-picker-data"]');
+      const titleEl = qs('[data-role="create-picker-title"]');
+      if (titleEl) {
+        titleEl.textContent = currentLang() === 'th'
+          ? `เลือกรูปแบบที่ต้องการสร้าง (${matches.length})`
+          : `Choose Barcode Type (${matches.length})`;
+      }
+      if (dataEl) {
+        dataEl.textContent = r.data;
+        dataEl.setAttribute('title', r.data);
+      }
+      if (grid) {
+        grid.innerHTML = '';
+        for (const m of matches) {
+          const card = document.createElement('div');
+          card.className = 'sym-card';
+          card.innerHTML = `
+            <div class="sym-thumb">${m.svg || ''}</div>
+            <div class="sym-meta">
+              <div class="sym-name">${escapeHtml(m.name)}</div>
+              <span class="sym-badge">${escapeHtml(m.category)}</span>
+            </div>
+          `;
+          card.addEventListener('click', () => {
+            modal.classList.add('hidden');
+            state.selectedId = m.id;
+            state.selectedPresetId = null;
+            selectSymbology(m.id, true);
+            state.config.data = r.data;
+            openEditor(true);
+          });
+          grid.appendChild(card);
+        }
+      }
+      modal.classList.remove('hidden');
+    }
+
+    window.__onNativeRead = openDecodedResult;
+    window.__onNativeCreate = openCreateMatches;
+
+    // In-app Right-Click Context Menu (Read / Create)
+    const ctxMenu = qs('#ctx-menu');
+    const createModal = qs('#create-picker-modal');
+    let lastSelectionText = '';
+
+    document.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      lastSelectionText = (window.getSelection ? window.getSelection().toString() : '').trim();
+      const mw = 196;
+      const mh = 86;
+      const x = Math.min(e.clientX, window.innerWidth - mw - 8);
+      const y = Math.min(e.clientY, window.innerHeight - mh - 8);
+      ctxMenu.style.left = `${Math.max(8, x)}px`;
+      ctxMenu.style.top = `${Math.max(8, y)}px`;
+      ctxMenu.classList.remove('hidden');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!ctxMenu.contains(e.target)) ctxMenu.classList.add('hidden');
+    });
+
+    qsa('[data-ctx-action]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const act = btn.getAttribute('data-ctx-action');
+        ctxMenu.classList.add('hidden');
+        if (act === 'read') {
+          const r = await api('context-read', {});
+          openDecodedResult(r);
+        } else if (act === 'create') {
+          const r = await api('context-create', { data: lastSelectionText || null });
+          openCreateMatches(r);
+        }
+      });
+    });
+
+    qs('[data-action="close-create-picker"]').addEventListener('click', () => {
+      createModal.classList.add('hidden');
+    });
+    createModal.addEventListener('click', (e) => {
+      if (e.target === createModal) createModal.classList.add('hidden');
+    });
+
     // Global Keyboard Shortcuts
     document.addEventListener('keydown', async (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
@@ -3585,12 +4256,18 @@
           qs('[data-action="print-single"]').click();
         }
       } else if (e.key === 'Escape') {
-        if (!settingsModal.classList.contains('hidden')) {
+        if (!createModal.classList.contains('hidden')) {
+          createModal.classList.add('hidden');
+        } else if (!settingsModal.classList.contains('hidden')) {
           settingsModal.classList.add('hidden');
         } else if (!batchModal.classList.contains('hidden')) {
           batchModal.classList.add('hidden');
         } else if (state.view === 'editor') {
-          openGallery();
+          if (state.openedFromCreatePicker && state.lastCreatePickerResult) {
+            openCreateMatches(state.lastCreatePickerResult);
+          } else {
+            openGallery();
+          }
         }
       }
     });
@@ -3599,6 +4276,14 @@
   function initTooltips() {
     const tip = qs('#ui-tooltip');
     let activeTarget = null;
+    let tipTimer = null;
+
+    function hideTip() {
+      clearTimeout(tipTimer);
+      tipTimer = null;
+      activeTarget = null;
+      tip.classList.remove('visible');
+    }
 
     function positionTip(el) {
       const rect = el.getBoundingClientRect();
@@ -3617,27 +4302,33 @@
     document.addEventListener('mouseover', (e) => {
       const el = e.target.closest('[data-tip]');
       if (!el) return;
+      if (el === activeTarget) return;
       const text = el.getAttribute('data-tip');
       if (!text) return;
+      clearTimeout(tipTimer);
+      tip.classList.remove('visible');
       activeTarget = el;
-      tip.textContent = text;
-      tip.classList.add('visible');
-      positionTip(el);
+      tipTimer = setTimeout(() => {
+        if (activeTarget !== el || !document.body.contains(el)) return;
+        const latestText = el.getAttribute('data-tip');
+        if (!latestText) return;
+        tip.textContent = latestText;
+        tip.classList.add('visible');
+        positionTip(el);
+      }, 480);
     });
 
     document.addEventListener('mouseout', (e) => {
       if (!activeTarget) return;
       const rel = e.relatedTarget ? e.relatedTarget.closest('[data-tip]') : null;
       if (rel !== activeTarget) {
-        activeTarget = null;
-        tip.classList.remove('visible');
+        hideTip();
       }
     });
 
-    document.addEventListener('mousedown', () => {
-      activeTarget = null;
-      tip.classList.remove('visible');
-    });
+    document.addEventListener('mousedown', hideTip);
+    document.addEventListener('wheel', hideTip, { passive: true });
+    document.addEventListener('keydown', hideTip);
   }
 
   async function boot() {
@@ -3658,7 +4349,7 @@
     const brandMark = qs('[data-role="brand-mark"]');
     if (brandMark && state.appInfo.appSvg) brandMark.innerHTML = state.appInfo.appSvg;
     const aboutTitle = qs('[data-role="about-title"]');
-    if (aboutTitle) aboutTitle.textContent = `Bacode Studio v${state.appInfo.version}`;
+    if (aboutTitle) aboutTitle.textContent = `Barcode Studio v${state.appInfo.version}`;
     const aboutMeta = qs('[data-role="about-meta"]');
     if (aboutMeta) aboutMeta.textContent = `By ${state.appInfo.author} · Built ${state.appInfo.buildDate}`;
 

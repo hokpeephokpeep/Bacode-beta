@@ -281,7 +281,7 @@ pub fn encode_ean13(raw: &str, addon: &str, light_margin: bool) -> Result<Retail
     let mut text_slots = vec![
         RetailTextSlot {
             text: s[0..1].to_string(),
-            center_module: -5.5,
+            center_module: -6.0,
             scale: 1.0,
             above: false,
         },

@@ -5,6 +5,7 @@ mod drag;
 mod encoders;
 mod models;
 mod render;
+mod screen_reader;
 mod winfont;
 
 use models::{all_symbologies, BarcodeConfig, RenderResponse, SavedPreset};
@@ -24,6 +25,83 @@ use wry::WebViewBuilder;
 #[derive(Debug, Clone)]
 enum UserEvent {
     StartDrag(PathBuf),
+    ContextRead,
+    ContextCreate(Option<String>),
+    NativeReadResult(Result<Option<(String, String)>, String>),
+    NativeCreateResult { data: String, matches: Vec<serde_json::Value> },
+    FocusWindow,
+    QuitApp,
+}
+
+fn find_compatible_symbologies(raw_data: &str) -> Vec<serde_json::Value> {
+    let text = raw_data.trim();
+    if text.is_empty() {
+        return Vec::new();
+    }
+
+    let syms = all_symbologies();
+    let mut results: Vec<(i32, serde_json::Value)> = Vec::new();
+    let is_url = text.starts_with("http://") || text.starts_with("https://") || text.starts_with("www.");
+    let is_digits = text.chars().all(|c| c.is_ascii_digit());
+
+    if text.starts_with("WIFI:") {
+        if let Some(m) = syms.iter().find(|s| s.id == "wifi-qr") {
+            let mut c = BarcodeConfig::default();
+            c.symbology = "qr-code".into();
+            c.data = text.to_string();
+            let svg = encoders::build_geometry(&c)
+                .map(|g| render::render_svg(&g, &c))
+                .unwrap_or_default();
+            results.push((0, serde_json::json!({
+                "id": m.id, "name": m.name, "category": m.category, "svg": svg
+            })));
+        }
+    }
+    if text.starts_with("BEGIN:VCARD") {
+        if let Some(m) = syms.iter().find(|s| s.id == "qr-vcard") {
+            let mut c = BarcodeConfig::default();
+            c.symbology = "qr-code".into();
+            c.data = text.to_string();
+            let svg = encoders::build_geometry(&c)
+                .map(|g| render::render_svg(&g, &c))
+                .unwrap_or_default();
+            results.push((0, serde_json::json!({
+                "id": m.id, "name": m.name, "category": m.category, "svg": svg
+            })));
+        }
+    }
+
+    for s in &syms {
+        if matches!(s.id.as_str(), "wifi-qr" | "qr-vcard" | "epc-qr") {
+            continue;
+        }
+        let mut c = BarcodeConfig::default();
+        c.symbology = s.id.clone();
+        c.data = text.to_string();
+        if let Ok(geom) = encoders::build_geometry(&c) {
+            let svg = render::render_svg(&geom, &c);
+            let rank = match s.id.as_str() {
+                "ean-13" | "isbn-13" | "ean-8" | "upc-a" | "upc-e" | "itf-14" if is_digits => 1,
+                "qr-code" if is_url => 1,
+                "qr-code" => 2,
+                "micro-qr" => 3,
+                "data-matrix" => 4,
+                "aztec" => 5,
+                "pdf-417" => 6,
+                "code-128" => 7,
+                _ => 20,
+            };
+            results.push((rank, serde_json::json!({
+                "id": s.id,
+                "name": s.name,
+                "category": s.category,
+                "svg": svg
+            })));
+        }
+    }
+
+    results.sort_by_key(|(r, _)| *r);
+    results.into_iter().map(|(_, v)| v).collect()
 }
 
 fn prepare_custom_logo(path: &std::path::Path) -> Result<String, String> {
@@ -144,6 +222,91 @@ $bytes = $reader.ReadBytes([int]$stream.Size)
         }
         _ => Err(format!("Unsupported logo format: .{}", ext)),
     }
+}
+
+fn find_git_repo_dir() -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(p) = exe.parent() {
+            candidates.push(p.to_path_buf());
+            if let Some(gp) = p.parent() {
+                candidates.push(gp.to_path_buf());
+            }
+        }
+    }
+    for dir in candidates {
+        if dir.join(".git").exists() && dir.join("Cargo.toml").exists() {
+            return Some(dir);
+        }
+    }
+    None
+}
+
+fn run_git_hidden(repo_dir: &std::path::Path, args: &[&str]) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let out = std::process::Command::new("git")
+        .args(args)
+        .current_dir(repo_dir)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to run git: {}", e))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if err.is_empty() {
+            format!("git {:?} failed", args)
+        } else {
+            err
+        });
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+fn check_git_update() -> Result<serde_json::Value, String> {
+    let repo_dir = find_git_repo_dir().ok_or_else(|| "Git repository not found".to_string())?;
+    run_git_hidden(&repo_dir, &["fetch", "origin", "main"])?;
+    let local_hash = run_git_hidden(&repo_dir, &["rev-parse", "--short", "HEAD"])?;
+    let remote_hash = run_git_hidden(&repo_dir, &["rev-parse", "--short", "origin/main"])?;
+    let behind_str = run_git_hidden(&repo_dir, &["rev-list", "--count", "HEAD..origin/main"])?;
+    let behind_count: usize = behind_str.parse().unwrap_or(0);
+    let latest_message = run_git_hidden(&repo_dir, &["log", "-1", "--format=%h %s", "origin/main"])
+        .unwrap_or_default();
+    Ok(serde_json::json!({
+        "ok": true,
+        "hasUpdate": behind_count > 0,
+        "behindCount": behind_count,
+        "localHash": local_hash,
+        "remoteHash": remote_hash,
+        "latestMessage": latest_message,
+        "repoDir": repo_dir.display().to_string()
+    }))
+}
+
+fn apply_git_update_and_rebuild() -> Result<String, String> {
+    let repo_dir = find_git_repo_dir().ok_or_else(|| "Git repository not found".to_string())?;
+    run_git_hidden(&repo_dir, &["pull", "--ff-only", "origin", "main"])?;
+
+    let exe_path = std::env::current_exe()
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| repo_dir.join("bacode-studio.exe").display().to_string());
+    let bat_path = std::env::temp_dir().join("barcode_studio_self_update.bat");
+    let script = format!(
+        "@echo off\r\ncd /d \"{}\"\r\ntimeout /t 1 /nobreak >nul\r\ncall \"update.bat\"\r\nif errorlevel 1 (\r\n  echo.\r\n  echo [ERROR] Update build failed.\r\n  pause\r\n  exit /b 1\r\n)\r\nstart \"\" \"{}\"\r\n",
+        repo_dir.display(),
+        exe_path
+    );
+    fs::write(&bat_path, script).map_err(|e| format!("Failed to write updater script: {}", e))?;
+
+    std::process::Command::new("cmd")
+        .args(["/C", "start", "Barcode Studio Update", "cmd", "/C"])
+        .arg(&bat_path)
+        .spawn()
+        .map_err(|e| format!("Failed to launch updater: {}", e))?;
+
+    Ok("Updating and rebuilding Barcode Studio...".into())
 }
 
 fn def_drag_format() -> String { "svg".into() }
@@ -388,6 +551,7 @@ fn evaluate_render(cfg: &BarcodeConfig) -> RenderResponse {
                 error: None,
                 can_fix: fixed.is_some(),
                 fixed_data: fixed,
+                density_info: geom.density_info,
             }
         }
         Err(err) => {
@@ -404,6 +568,7 @@ fn evaluate_render(cfg: &BarcodeConfig) -> RenderResponse {
                 error: Some(err),
                 can_fix: fixed.is_some(),
                 fixed_data: fixed,
+                density_info: None,
             }
         }
     }
@@ -518,7 +683,7 @@ fn run_cli(args: &[String]) -> i32 {
             }
             "--help" | "-h" => {
                 println!(
-                    "Bacode Studio 1.0 (Rust)\nUsage:\n  bacode-studio.exe                       Launch desktop GUI\n  bacode-studio.exe -s code-128 -d DATA -o out.png [--dpi 300]\n  bacode-studio.exe --self-test           Verify all 36 barcode standards"
+                    "Barcode Studio 1.0 (Rust)\nUsage:\n  bacode-studio.exe                       Launch desktop GUI\n  bacode-studio.exe -s code-128 -d DATA -o out.png [--dpi 300]\n  bacode-studio.exe --self-test           Verify all 43 barcode standards"
                 );
                 return 0;
             }
@@ -595,11 +760,25 @@ fn run_cli(args: &[String]) -> i32 {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--read") {
+        if screen_reader::forward_context_command_to_running_instance(true) {
+            return;
+        }
+        launch_gui(Some(true));
+        return;
+    }
+    if args.iter().any(|a| a == "--create-clipboard") {
+        if screen_reader::forward_context_command_to_running_instance(false) {
+            return;
+        }
+        launch_gui(Some(false));
+        return;
+    }
     if !args.is_empty() {
         let code = run_cli(&args);
         std::process::exit(code);
     }
-    launch_gui();
+    launch_gui(None);
 }
 
 #[inline(never)]
@@ -614,7 +793,7 @@ fn acquire_single_instance_or_focus_existing() -> Option<windows::Win32::Foundat
     unsafe {
         let handle = CreateMutexW(None, false, w!("Local\\BacodeStudioSingleInstanceMutex")).ok()?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
-            if let Ok(hwnd) = FindWindowW(None, w!("Bacode Studio")) {
+            if let Ok(hwnd) = FindWindowW(None, w!("Barcode Studio")) {
                 if !hwnd.is_invalid() {
                     if IsIconic(hwnd).as_bool() {
                         let _ = ShowWindow(hwnd, SW_RESTORE);
@@ -631,7 +810,7 @@ fn acquire_single_instance_or_focus_existing() -> Option<windows::Win32::Foundat
 }
 
 #[inline(never)]
-fn launch_gui() {
+fn launch_gui(startup_context_read: Option<bool>) {
     let Some(_single_instance_guard) = acquire_single_instance_or_focus_existing() else {
         return;
     };
@@ -644,12 +823,28 @@ fn launch_gui() {
     let h_clamped = init_settings.window_height.clamp(560.0, 2160.0);
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
-    let proxy = event_loop.create_proxy();
+    let proxy_for_read = event_loop.create_proxy();
+    let proxy_for_create = event_loop.create_proxy();
+    let proxy_for_tray = event_loop.create_proxy();
+    let (tray_tx, tray_rx) = std::sync::mpsc::channel();
+    screen_reader::spawn_tray_and_hotkeys(tray_tx);
+    std::thread::spawn(move || {
+        while let Ok(act) = tray_rx.recv() {
+            let ev = match act {
+                screen_reader::TrayAction::Read => UserEvent::ContextRead,
+                screen_reader::TrayAction::Create => UserEvent::ContextCreate(None),
+                screen_reader::TrayAction::Focus => UserEvent::FocusWindow,
+                screen_reader::TrayAction::Quit => UserEvent::QuitApp,
+            };
+            let _ = proxy_for_tray.send_event(ev);
+        }
+    });
     let mut wb = WindowBuilder::new()
-        .with_title("Bacode Studio")
+        .with_title("Barcode Studio")
         .with_inner_size(LogicalSize::new(w_clamped, h_clamped))
         .with_min_inner_size(LogicalSize::new(780.0, 560.0))
         .with_maximized(init_settings.window_maximized)
+        .with_visible(startup_context_read.is_none())
         .with_window_icon(make_app_icon());
 
     if let (Some(wx), Some(wy)) = (init_settings.window_x, init_settings.window_y) {
@@ -666,7 +861,7 @@ fn launch_gui() {
     let settings_for_handler = Arc::clone(&settings_state);
     let settings_for_loop = Arc::clone(&settings_state);
 
-    let _webview = WebViewBuilder::new()
+    let webview = WebViewBuilder::new()
         .with_asynchronous_custom_protocol("bacode".into(), move |_webview_id, req: Request<Vec<u8>>, responder| {
             if req.method() == "OPTIONS" {
                 responder.respond(build_json_response(&serde_json::json!({ "ok": true })));
@@ -994,10 +1189,60 @@ fn launch_gui() {
                     responder.respond(resp);
                 }
                 "reset-settings" => {
+                    #[derive(Deserialize)]
+                    struct ResetReq {
+                        #[serde(default)]
+                        scope: Option<String>,
+                    }
+                    let scope = serde_json::from_slice::<ResetReq>(&body)
+                        .ok()
+                        .and_then(|r| r.scope)
+                        .unwrap_or_else(|| "all".into());
                     let def = AppSettings::default();
-                    save_settings_to_disk(&def);
-                    *settings_for_handler.lock().unwrap() = def.clone();
-                    responder.respond(build_json_response(&serde_json::json!({ "ok": true, "settings": def })));
+                    let mut cur = settings_for_handler.lock().unwrap();
+                    match scope.as_str() {
+                        "ui" => {
+                            cur.theme = def.theme;
+                            cur.language = def.language;
+                            cur.gallery_category = def.gallery_category;
+                            cur.active_tab = def.active_tab;
+                            cur.auto_fit = def.auto_fit;
+                            cur.zoom = def.zoom;
+                            cur.window_width = def.window_width;
+                            cur.window_height = def.window_height;
+                            cur.window_x = def.window_x;
+                            cur.window_y = def.window_y;
+                            cur.window_maximized = def.window_maximized;
+                        }
+                        "setting" => {
+                            cur.drag_format = def.drag_format;
+                            cur.hotfolder_path = def.hotfolder_path;
+                            cur.auto_clean_hotfolder = def.auto_clean_hotfolder;
+                            cur.remember_history = def.remember_history;
+                            cur.auto_copy_on_drag = def.auto_copy_on_drag;
+                            cur.default_dpi = def.default_dpi;
+                            cur.default_font = def.default_font;
+                        }
+                        "preset" => {
+                            let mut hist = history_for_handler.lock().unwrap();
+                            hist.clear();
+                            save_history_to_disk(&hist);
+                        }
+                        _ => {
+                            *cur = def;
+                            let mut hist = history_for_handler.lock().unwrap();
+                            hist.clear();
+                            save_history_to_disk(&hist);
+                        }
+                    }
+                    save_settings_to_disk(&cur);
+                    let out = cur.clone();
+                    drop(cur);
+                    responder.respond(build_json_response(&serde_json::json!({
+                        "ok": true,
+                        "scope": scope,
+                        "settings": out
+                    })));
                 }
                 "pick-logo" => {
                     let win_for_dlg = Arc::clone(&window_for_handler);
@@ -1067,6 +1312,84 @@ fn launch_gui() {
                     };
                     responder.respond(build_json_response(&serde_json::json!({ "ok": ok })));
                 }
+                "check-update" => {
+                    std::thread::spawn(move || {
+                        let resp = match check_git_update() {
+                            Ok(info) => build_json_response(&info),
+                            Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e })),
+                        };
+                        responder.respond(resp);
+                    });
+                }
+                "apply-update" => {
+                    std::thread::spawn(move || {
+                        let resp = match apply_git_update_and_rebuild() {
+                            Ok(msg) => {
+                                std::thread::spawn(|| {
+                                    std::thread::sleep(std::time::Duration::from_millis(300));
+                                    std::process::exit(0);
+                                });
+                                build_json_response(&serde_json::json!({ "ok": true, "message": msg }))
+                            }
+                            Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e })),
+                        };
+                        responder.respond(resp);
+                    });
+                }
+                "context-read" => {
+                    let p_read = proxy_for_read.clone();
+                    std::thread::spawn(move || {
+                        let res = screen_reader::capture_and_decode_screen_region();
+                        let _ = p_read.send_event(UserEvent::FocusWindow);
+                        let resp = match res {
+                            Ok(Some((sym, data))) if sym == "__ocr__" => {
+                                let matches = find_compatible_symbologies(&data);
+                                build_json_response(&serde_json::json!({
+                                    "ok": true,
+                                    "ocr": true,
+                                    "data": data,
+                                    "matches": matches
+                                }))
+                            }
+                            Ok(Some((sym, data))) => build_json_response(&serde_json::json!({
+                                "ok": true,
+                                "symbology": sym,
+                                "data": data
+                            })),
+                            Ok(None) => build_json_response(&serde_json::json!({ "ok": false, "cancelled": true })),
+                            Err(e) => build_json_response(&serde_json::json!({ "ok": false, "error": e })),
+                        };
+                        responder.respond(resp);
+                    });
+                }
+                "context-create" => {
+                    #[derive(Deserialize)]
+                    struct CreateReq { data: Option<String> }
+                    let req_data = serde_json::from_slice::<CreateReq>(&body)
+                        .ok()
+                        .and_then(|r| r.data)
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty());
+                    let p_create = proxy_for_create.clone();
+                    std::thread::spawn(move || {
+                        let text = req_data.or_else(screen_reader::grab_selection_or_clipboard);
+                        let _ = p_create.send_event(UserEvent::FocusWindow);
+                        let resp = if let Some(data) = text {
+                            let matches = find_compatible_symbologies(&data);
+                            build_json_response(&serde_json::json!({
+                                "ok": true,
+                                "data": data,
+                                "matches": matches
+                            }))
+                        } else {
+                            build_json_response(&serde_json::json!({
+                                "ok": false,
+                                "error": "No selected text or clipboard data found"
+                            }))
+                        };
+                        responder.respond(resp);
+                    });
+                }
                 "start-drag" => {
                     let resp = match serde_json::from_slice::<BarcodeConfig>(&body) {
                         Ok(cfg) => {
@@ -1105,7 +1428,7 @@ fn launch_gui() {
                                             }
                                         }
                                     }
-                                    let _ = proxy.send_event(UserEvent::StartDrag(dest.clone()));
+                                    let _ = proxy_for_read.send_event(UserEvent::StartDrag(dest.clone()));
                                     build_json_response(&serde_json::json!({
                                         "ok": true,
                                         "filePath": dest.display().to_string(),
@@ -1132,8 +1455,22 @@ fn launch_gui() {
         .build(window.as_ref())
         .expect("Failed to initialize WebView2 runtime");
 
+    let launched_for_context = startup_context_read.is_some();
+    let proxy_main = event_loop.create_proxy();
+    if let Some(is_read) = startup_context_read {
+        let p_start = event_loop.create_proxy();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let _ = p_start.send_event(if is_read {
+                UserEvent::ContextRead
+            } else {
+                UserEvent::ContextCreate(None)
+            });
+        });
+    }
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
+        let _ = &webview;
         match event {
             Event::WindowEvent {
                 event: WindowEvent::Resized(new_size),
@@ -1171,6 +1508,73 @@ fn launch_gui() {
             }
             Event::UserEvent(UserEvent::StartDrag(file_path)) => {
                 drag::start_file_drag(&file_path);
+            }
+            Event::UserEvent(UserEvent::FocusWindow) => {
+                window.set_minimized(false);
+                window.set_visible(true);
+                window.set_focus();
+            }
+            Event::UserEvent(UserEvent::QuitApp) => {
+                let s = settings_for_loop.lock().unwrap().clone();
+                save_settings_to_disk(&s);
+                *control_flow = ControlFlow::Exit;
+            }
+            Event::UserEvent(UserEvent::ContextRead) => {
+                let p = proxy_main.clone();
+                std::thread::spawn(move || {
+                    let res = screen_reader::capture_and_decode_screen_region();
+                    let _ = p.send_event(UserEvent::NativeReadResult(res));
+                });
+            }
+            Event::UserEvent(UserEvent::NativeReadResult(res)) => {
+                if launched_for_context && matches!(res, Ok(None)) {
+                    *control_flow = ControlFlow::Exit;
+                    return;
+                }
+                window.set_minimized(false);
+                window.set_visible(true);
+                window.set_focus();
+                let payload = match res {
+                    Ok(Some((sym, data))) if sym == "__ocr__" => {
+                        let matches = find_compatible_symbologies(&data);
+                        serde_json::json!({ "ok": true, "ocr": true, "data": data, "matches": matches })
+                    }
+                    Ok(Some((sym, data))) => serde_json::json!({ "ok": true, "symbology": sym, "data": data }),
+                    Ok(None) => serde_json::json!({ "ok": false, "cancelled": true }),
+                    Err(e) => serde_json::json!({ "ok": false, "error": e }),
+                };
+                let _ = webview.evaluate_script(&format!(
+                    "if (window.__onNativeRead) window.__onNativeRead({});",
+                    payload
+                ));
+            }
+            Event::UserEvent(UserEvent::ContextCreate(opt_text)) => {
+                let p = proxy_main.clone();
+                std::thread::spawn(move || {
+                    let data = opt_text
+                        .or_else(screen_reader::grab_selection_or_clipboard)
+                        .unwrap_or_default();
+                    let matches = if data.is_empty() {
+                        Vec::new()
+                    } else {
+                        find_compatible_symbologies(&data)
+                    };
+                    let _ = p.send_event(UserEvent::NativeCreateResult { data, matches });
+                });
+            }
+            Event::UserEvent(UserEvent::NativeCreateResult { data, matches }) => {
+                window.set_minimized(false);
+                window.set_visible(true);
+                window.set_focus();
+                let payload = if data.is_empty() {
+                    serde_json::json!({ "ok": false, "error": "No selected text or clipboard data found" })
+                } else {
+                    serde_json::json!({ "ok": true, "data": data, "matches": matches })
+                };
+                let _ = webview.evaluate_script(&format!(
+                    "if (window.__onNativeCreate) window.__onNativeCreate({});",
+                    payload
+                ));
             }
             _ => {}
         }

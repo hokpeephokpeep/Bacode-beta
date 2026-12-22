@@ -18,7 +18,7 @@ pub struct SymbologyMeta {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct WifiFields {
     pub ssid: String,
     pub password: String,
@@ -38,7 +38,7 @@ impl Default for WifiFields {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct VCardFields {
     pub full_name: String,
     pub org: String,
@@ -64,7 +64,7 @@ impl Default for VCardFields {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct EpcFields {
     pub beneficiary: String,
     pub iban: String,
@@ -86,7 +86,7 @@ impl Default for EpcFields {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct BarcodeConfig {
     pub symbology: String,
     pub data: String,
@@ -200,7 +200,7 @@ impl Default for BarcodeConfig {
             text_under_barcode: true,
             text_distance_mm: 1.0,
             code_set: "Auto".into(),
-            ec_level: "M".into(),
+            ec_level: "H".into(),
             include_checksum: true,
             auto_bar_height: true,
             bar_height_mm: 10.0,
@@ -263,6 +263,7 @@ pub struct BarcodeGeometry {
     pub normalized_data: String,
     pub warning: Option<String>,
     pub logo_box: Option<RectMm>,
+    pub density_info: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -279,6 +280,7 @@ pub struct RenderResponse {
     pub error: Option<String>,
     pub can_fix: bool,
     pub fixed_data: Option<String>,
+    pub density_info: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -333,48 +335,48 @@ pub fn all_symbologies() -> Vec<SymbologyMeta> {
     };
 
     vec![
-        mk("australian-post", "Australian Post", "Postal", "1139549554", "", false, true, false, false, false, false, "FCC (11/59/62/45) + 8-digit DPID (+ optional customer info)"),
-        mk("aztec", "Aztec code", "2D Codes", "0696-S509989", "", true, false, false, false, true, false, "Compact & full-range 2D bullseye matrix (ISO/IEC 24778)"),
-        mk("bc412", "BC412", "1D Industrial", "0000000", "", false, false, false, false, false, false, "IBM / SEMI T1-95 semiconductor alphanumeric code (0-9, A-Z)"),
-        mk("codabar", "Codabar", "1D Industrial", "A1234567890B", "", false, false, false, false, false, false, "Digits 0-9, -$:/.+ with A/B/C/D start & stop guards"),
-        mk("code-11", "Code-11", "1D Industrial", "12345-6789", "", false, false, false, false, false, false, "High-density telecom numeric code (0-9, '-') with Modulo-11 C/K checksum"),
-        mk("code-128", "Code-128", "1D Industrial", "0696-S509989", "", false, false, false, true, false, false, "High-density ASCII barcode with automatic Set A/B/C switching"),
-        mk("code-39", "Code-39", "1D Industrial", "BARCODE", "", false, false, false, false, false, false, "0-9, A-Z, space, and -.$/+% with * start/stop"),
-        mk("code-39-ascii", "Code-39 Full ASCII", "1D Industrial", "Code-39 Full", "", false, false, false, false, false, false, "Extended Code-39 supporting full 7-bit ASCII (0..127) via shift pairs"),
-        mk("code-93", "Code-93", "1D Industrial", "0696-S655677", "", false, false, false, false, false, false, "Compact high-density alphanumeric with dual C/K check chars"),
-        mk("datamatrix", "Data Matrix", "2D Codes", "0696-S509989", "", true, false, false, false, false, false, "ECC 200 high-density 2D matrix (ISO/IEC 16022)"),
-        mk("databar-expanded", "DataBar Expanded", "GS1 DataBar", "(01)12345678901231", "", false, false, false, false, false, false, "GS1 Application Identifier string e.g. (01)12345678901231"),
-        mk("databar-expanded-stacked", "DataBar Expanded Stacked", "GS1 DataBar", "(01)90614141000015(17)140704(10)AB-123", "", false, false, false, false, false, false, "Multi-row GS1 DataBar Expanded for multiple AIs"),
+        mk("australian-post", "Australian Post", "Postal", "1112345678", "", false, true, false, false, false, false, "FCC (11/59/62/45) + 8-digit DPID (+ optional customer info)"),
+        mk("aztec", "Aztec code", "2D Codes", "ABC123", "", true, false, false, false, true, false, "Compact & full-range 2D bullseye matrix (ISO/IEC 24778)"),
+        mk("bc412", "BC412", "1D Industrial", "1234567", "", false, false, false, false, false, false, "IBM / SEMI T1-95 semiconductor alphanumeric code (0-9, A-Z)"),
+        mk("codabar", "Codabar", "1D Industrial", "A1234B", "", false, false, false, false, false, false, "Digits 0-9, -$:/.+ with A/B/C/D start & stop guards"),
+        mk("code-11", "Code-11", "1D Industrial", "12345", "", false, false, false, false, false, false, "High-density telecom numeric code (0-9, '-') with Modulo-11 C/K checksum"),
+        mk("code-128", "Code-128", "1D Industrial", "ABC123", "", false, false, false, true, false, false, "High-density ASCII barcode with automatic Set A/B/C switching"),
+        mk("code-39", "Code-39", "1D Industrial", "ABC123", "", false, false, false, false, false, false, "0-9, A-Z, space, and -.$/+% with * start/stop"),
+        mk("code-39-ascii", "Code-39 Full ASCII", "1D Industrial", "Abc 123", "", false, false, false, false, false, false, "Extended Code-39 supporting full 7-bit ASCII (0..127) via shift pairs"),
+        mk("code-93", "Code-93", "1D Industrial", "ABC123", "", false, false, false, false, false, false, "Compact high-density alphanumeric with dual C/K check chars"),
+        mk("datamatrix", "Data Matrix", "2D Codes", "ABC123", "", true, false, false, false, false, false, "ECC 200 high-density 2D matrix (ISO/IEC 16022)"),
+        mk("databar-expanded", "DataBar Expanded", "GS1 DataBar", "(01)01234567890128", "", false, false, false, false, false, false, "GS1 Application Identifier string e.g. (01)01234567890128"),
+        mk("databar-expanded-stacked", "DataBar Expanded Stacked", "GS1 DataBar", "(01)01234567890128(10)ABC", "", false, false, false, false, false, false, "Multi-row GS1 DataBar Expanded for multiple AIs"),
         mk("databar-limited", "DataBar Limited", "GS1 DataBar", "01234567890128", "", false, false, false, false, false, false, "14-digit GTIN with indicator 0 or 1"),
-        mk("databar-omnidirectional", "DataBar Omnidirectional", "GS1 DataBar", "12345678901231", "", false, false, false, false, false, false, "14-digit GTIN retail point-of-sale omnidirectional"),
-        mk("databar-stacked", "DataBar Stacked", "GS1 DataBar", "12345678901231", "", false, false, false, false, false, false, "Compact 2-row GS1 DataBar for small items"),
-        mk("databar-stacked-omni", "DataBar Stacked Omnidirectional", "GS1 DataBar", "12345678901231", "", false, false, false, false, false, false, "2-row omnidirectional retail POS GS1 DataBar"),
-        mk("databar-truncated", "DataBar Truncated", "GS1 DataBar", "12345678901231", "", false, false, false, false, false, false, "14-digit GTIN reduced-height linear DataBar"),
-        mk("ean-13", "EAN-13", "1D Retail", "8857200707558", "", false, false, true, false, false, false, "12 data digits + 1 Modulo-10 check digit (+ optional 2/5-digit add-on)"),
+        mk("databar-omnidirectional", "DataBar Omnidirectional", "GS1 DataBar", "01234567890128", "", false, false, false, false, false, false, "14-digit GTIN retail point-of-sale omnidirectional"),
+        mk("databar-stacked", "DataBar Stacked", "GS1 DataBar", "01234567890128", "", false, false, false, false, false, false, "Compact 2-row GS1 DataBar for small items"),
+        mk("databar-stacked-omni", "DataBar Stacked Omnidirectional", "GS1 DataBar", "01234567890128", "", false, false, false, false, false, false, "2-row omnidirectional retail POS GS1 DataBar"),
+        mk("databar-truncated", "DataBar Truncated", "GS1 DataBar", "01234567890128", "", false, false, false, false, false, false, "14-digit GTIN reduced-height linear DataBar"),
+        mk("ean-13", "EAN-13", "1D Retail", "1234567890128", "", false, false, true, false, false, false, "12 data digits + 1 Modulo-10 check digit (+ optional 2/5-digit add-on)"),
         mk("ean-8", "EAN-8", "1D Retail", "12345670", "", false, false, false, false, false, false, "7 data digits + 1 Modulo-10 check digit for small packages"),
         mk("epc-qr", "EPC QR Code", "2D Codes", "EPC", "", true, false, false, false, false, false, "European Payments Council SEPA Credit Transfer QR"),
-        mk("gs1-datamatrix", "GS1 DataMatrix", "2D Codes", "(01)08857200707558(17)271231(10)LOT01", "", true, false, false, false, false, false, "ECC 200 DataMatrix with GS1 FNC1 Application Identifiers"),
-        mk("gs1-128", "GS1-128", "1D Industrial", "(01)98898765432106", "", false, false, false, false, false, false, "Code-128 with FNC1 & GS1 Application Identifiers"),
+        mk("gs1-datamatrix", "GS1 DataMatrix", "2D Codes", "(01)01234567890128(10)LOT1", "", true, false, false, false, false, false, "ECC 200 DataMatrix with GS1 FNC1 Application Identifiers"),
+        mk("gs1-128", "GS1-128", "1D Industrial", "(01)01234567890128", "", false, false, false, false, false, false, "Code-128 with FNC1 & GS1 Application Identifiers"),
         mk("interleaved-2of5", "Interleaved 2 of 5", "1D Industrial", "123456", "", false, false, false, false, false, false, "Even-length numeric digits encoded in bar/space pairs"),
-        mk("isbn-13", "ISBN-13", "1D Retail", "978-1234567897", "51000", false, false, true, false, false, false, "Bookland EAN-13 (978/979 prefix) + optional 5-digit price add-on"),
-        mk("itf-14", "ITF-14", "1D Industrial", "12345678901231", "", false, false, false, false, false, true, "14-digit outer carton GTIN with protective Bearer Bars"),
-        mk("japan-post", "Japan Post", "Postal", "1000001-1-1-1", "", false, true, false, false, false, false, "Japan Post 4-State customer barcode (0-9, A-Z, '-' with Modulo-19 check)"),
-        mk("kix", "KIX Code", "Postal", "1234AB56", "", false, true, false, false, false, false, "Dutch PostNL 4-state customer index code (0-9, A-Z)"),
+        mk("isbn-13", "ISBN-13", "1D Retail", "978-0123456786", "", false, false, true, false, false, false, "Bookland EAN-13 (978/979 prefix) + optional 5-digit price add-on"),
+        mk("itf-14", "ITF-14", "1D Industrial", "01234567890128", "", false, false, false, false, false, true, "14-digit outer carton GTIN with protective Bearer Bars"),
+        mk("japan-post", "Japan Post", "Postal", "1234567", "", false, true, false, false, false, false, "Japan Post 4-State customer barcode (0-9, A-Z, '-' with Modulo-19 check)"),
+        mk("kix", "KIX Code", "Postal", "1234AB", "", false, true, false, false, false, false, "Dutch PostNL 4-state customer index code (0-9, A-Z)"),
         mk("micro-qr", "Micro QR Code", "2D Codes", "12345", "", true, false, false, false, true, false, "ISO/IEC 18004 compact M1-M4 QR code for space-constrained labels"),
-        mk("msi", "MSI / Plessey", "1D Industrial", "12345678", "", false, false, false, false, false, false, "Numeric inventory/shelf barcode (0-9) with Modulo-10 Luhn checksum"),
+        mk("msi", "MSI / Plessey", "1D Industrial", "123456", "", false, false, false, false, false, false, "Numeric inventory/shelf barcode (0-9) with Modulo-10 Luhn checksum"),
         mk("ndc", "National Drug Code", "1D Retail", "0000-0000-00", "", false, false, false, false, false, false, "10-digit US FDA National Drug Code encoded as US-Drug EAN-13 (03 prefix)"),
-        mk("pdf-417", "PDF-417", "2D Codes", "0696-S509989", "", true, false, false, false, true, false, "Stacked multi-row 2D linear barcode (ISO/IEC 15438)"),
-        mk("pharmacode", "Pharmacode", "1D Industrial", "123456", "", false, false, false, false, false, false, "Laetus Pharmaceutical Binary Code (integer 3 to 131070)"),
+        mk("pdf-417", "PDF-417", "2D Codes", "ABC123", "", true, false, false, false, true, false, "Stacked multi-row 2D linear barcode (ISO/IEC 15438)"),
+        mk("pharmacode", "Pharmacode", "1D Industrial", "1234", "", false, false, false, false, false, false, "Laetus Pharmaceutical Binary Code (integer 3 to 131070)"),
         mk("qr-code", "QR Code", "2D Codes", "https://example.com", "", true, false, false, false, true, false, "ISO/IEC 18004 2D matrix with Reed-Solomon L/M/Q/H error correction"),
         mk("qr-vcard", "QR Code with vCard", "2D Codes", "VCARD", "", true, false, false, false, true, false, "Structured vCard 3.0 digital business card QR Code"),
         mk("rm4scc", "Royal Mail (RM4SCC)", "Postal", "SW1A1AA", "", false, true, false, false, false, false, "UK Royal Mail 4-State Customer Code (0-9, A-Z with checksum)"),
-        mk("standard-2of5", "Standard 2 of 5", "1D Industrial", "12345678", "", false, false, false, false, false, false, "Industrial 2 of 5 numeric bars-only code (0-9) with optional Mod-10 check"),
-        mk("telepen", "Telepen", "1D Industrial", "Telepen123", "", false, false, false, false, false, false, "Full 7-bit ASCII (0..127) with even parity & Modulo-127 checksum"),
-        mk("upc-a", "UPC-A", "1D Retail", "123456789012", "12345", false, false, true, false, false, false, "11 data digits + 1 Modulo-10 check digit (+ optional 2/5-digit add-on)"),
+        mk("standard-2of5", "Standard 2 of 5", "1D Industrial", "123456", "", false, false, false, false, false, false, "Industrial 2 of 5 numeric bars-only code (0-9) with optional Mod-10 check"),
+        mk("telepen", "Telepen", "1D Industrial", "ABC123", "", false, false, false, false, false, false, "Full 7-bit ASCII (0..127) with even parity & Modulo-127 checksum"),
+        mk("upc-a", "UPC-A", "1D Retail", "012345678905", "", false, false, true, false, false, false, "11 data digits + 1 Modulo-10 check digit (+ optional 2/5-digit add-on)"),
         mk("upc-e", "UPC-E", "1D Retail", "00123457", "", false, false, true, false, false, false, "Zero-suppressed compact retail UPC (6, 7, or 8 digits)"),
-        mk("usps-onecode", "USPS OneCode", "Postal", "01234567094987654321", "", false, true, false, false, false, false, "USPS Intelligent Mail 65-bar 4-state barcode (20/25/29/31 digits)"),
-        mk("usps-planet", "USPS Planet", "Postal", "40123456789", "", false, true, false, false, false, false, "USPS Confirm Service tall/short barcode (11 or 13 digits)"),
-        mk("usps-postnet", "USPS Postnet", "Postal", "902101234", "", false, true, false, false, false, false, "USPS ZIP / ZIP+4 / DPBC tall/short postal barcode (5, 9, or 11 digits)"),
+        mk("usps-onecode", "USPS OneCode", "Postal", "01234567890123456789", "", false, true, false, false, false, false, "USPS Intelligent Mail 65-bar 4-state barcode (20/25/29/31 digits)"),
+        mk("usps-planet", "USPS Planet", "Postal", "12345678901", "", false, true, false, false, false, false, "USPS Confirm Service tall/short barcode (11 or 13 digits)"),
+        mk("usps-postnet", "USPS Postnet", "Postal", "12345", "", false, true, false, false, false, false, "USPS ZIP / ZIP+4 / DPBC tall/short postal barcode (5, 9, or 11 digits)"),
         mk("wifi-qr", "Wi-Fi QR Code", "2D Codes", "WIFI", "", true, false, false, false, true, false, "Instant phone Wi-Fi join QR code (SSID, Password, WPA/WEP)"),
     ]
 }

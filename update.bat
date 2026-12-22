@@ -55,6 +55,13 @@ if exist "assets\logos" (
     if not exist "dist\assets\logos" mkdir "dist\assets\logos"
     xcopy /Y /Q "assets\logos\*.svg" "dist\assets\logos\" >nul
 )
+if exist "assets\fonts" (
+    if not exist "dist\assets\fonts" mkdir "dist\assets\fonts"
+    xcopy /Y /Q "assets\fonts\*.*" "dist\assets\fonts\" >nul
+)
+if exist "context-menu.bat" (
+    copy /Y "context-menu.bat" "dist\context-menu.bat" >nul
+)
 
 echo.
 echo [5/5] Running self-test on updated bacode-studio.exe...

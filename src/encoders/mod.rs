@@ -228,7 +228,14 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
 
         let mut max_bottom = bar_top_y + base_bar_h + guard_ext;
         if cfg.show_text {
-            let text_y = bar_top_y + base_bar_h + cfg.text_distance_mm.max(0.2) * scale + font_mm * 0.82;
+            // GS1 / ISO/IEC 15420: clear vertical gap below short bars (accounts for OCR-B tall cap-height)
+            let text_gap = cfg.text_distance_mm.max(0.5) * scale;
+            let text_y = bar_top_y + base_bar_h + text_gap + font_mm * 0.92;
+            let retail_spacing = if cfg.font_family == "OCR-B" || cfg.font_family == "OCR-A" {
+                0.02 * scale
+            } else {
+                0.06 * scale
+            };
             for slot in &enc.text_slots {
                 let sz = font_mm * slot.scale;
                 let y = if slot.above {
@@ -242,7 +249,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
                     y,
                     font_size_mm: sz,
                     align: "center".into(),
-                    letter_spacing_mm: 0.14 * scale,
+                    letter_spacing_mm: retail_spacing,
                     font_family: cfg.font_family.clone(),
                 });
                 if !slot.above {
@@ -279,6 +286,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             normalized_data: enc.normalized,
             warning: enc.warning,
             logo_box: None,
+            density_info: None,
         });
     }
 
@@ -414,6 +422,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             normalized_data: enc.normalized,
             warning: enc.warning,
             logo_box: None,
+            density_info: None,
         });
     }
 
@@ -542,6 +551,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             normalized_data: enc.normalized,
             warning: enc.warning,
             logo_box: None,
+            density_info: None,
         });
     }
 
@@ -654,6 +664,19 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
         let mut crop_marks = Vec::new();
         add_crop_marks(&mut crop_marks, total_w, total_h, cfg.show_crop_marks);
 
+        let bytes_len = mat.normalized.as_bytes().len();
+        let density_info = Some(match sym {
+            "qr-code" | "wifi-qr" | "qr-vcard" | "epc-qr" => {
+                let ver = (mat.width.saturating_sub(17)) / 4;
+                format!("{}B|V{}({}×{})|{:.2}mm/dot", bytes_len, ver, mat.width, mat.height, mod_w)
+            }
+            "micro-qr" => {
+                let m_ver = (mat.width.saturating_sub(9)) / 2;
+                format!("{}B|M{}({}×{})|{:.2}mm/dot", bytes_len, m_ver, mat.width, mat.height, mod_w)
+            }
+            _ => format!("{}B|{}×{}|{:.2}mm/dot", bytes_len, mat.width, mat.height, mod_w),
+        });
+
         return Ok(BarcodeGeometry {
             width_mm: total_w,
             height_mm: total_h,
@@ -664,6 +687,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
             normalized_data: mat.normalized,
             warning: mat.warning,
             logo_box,
+            density_info,
         });
     }
 
@@ -826,6 +850,7 @@ pub fn build_geometry(cfg: &BarcodeConfig) -> Result<BarcodeGeometry, String> {
         normalized_data: enc.normalized,
         warning: enc.warning,
         logo_box: None,
+        density_info: None,
     })
 }
 
