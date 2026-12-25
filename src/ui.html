@@ -1834,6 +1834,10 @@
     </div>
 
     <div class="topbar-right">
+      <button class="btn btn-outline" data-action="main-reader" data-i18n-tip="tip_main_reader" data-tip="ย่อหน้าต่างแล้วอ่านบาร์โค้ด/ตัวเลขจากหน้าจอ (Alt+Shift+R)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2" stroke-linecap="round"/><line x1="7" y1="12" x2="17" y2="12" stroke-linecap="round"/></svg>
+        <span>Reader</span>
+      </button>
       <div class="dropdown" data-role="main-menu-wrap">
         <button class="btn btn-icon btn-outline" data-action="toggle-main-menu" aria-label="Menu">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
@@ -2619,6 +2623,17 @@
   </div>
 </div>
 
+<!-- READER ERROR / ACKNOWLEDGE MODAL -->
+<div id="reader-error-modal" class="confirm-backdrop hidden" role="alertdialog" aria-modal="true">
+  <div class="confirm-box">
+    <div style="font-weight:700;font-size:14.5px;margin-bottom:6px;color:var(--err);" data-role="reader-err-title">ไม่สามารถอ่านบาร์โค้ดได้</div>
+    <div class="confirm-msg" data-role="reader-err-msg" style="margin-bottom:14px;"></div>
+    <div class="confirm-actions">
+      <button type="button" class="btn btn-primary" data-action="reader-err-ack" data-i18n="btn_ack">รับทราบ</button>
+    </div>
+  </div>
+</div>
+
 <!-- CONTEXT MENU (Read / Create) -->
 <div id="ctx-menu" class="hidden" role="menu">
   <button type="button" class="ctx-item" data-ctx-action="read">
@@ -2851,7 +2866,11 @@
       ph_top_label: 'ชื่อสินค้า / แผนก',
       ph_bottom_label: 'ราคา / Lot / รหัสครุภัณฑ์',
       btn_back: 'ย้อนกลับ',
+      btn_ack: 'รับทราบ',
       tip_back_gallery: 'ย้อนกลับ',
+      tip_main_reader: 'ย่อหน้าต่างแล้วอ่านบาร์โค้ด/ตัวเลขจากหน้าจอ (Alt+Shift+R)',
+      btn_lookup: 'ค้นหาข้อมูล',
+      tip_lookup_meta: 'ค้นหาข้อมูลสินค้า/มาตรฐานจากรหัสเพื่อฝังเป็น Metadata ในไฟล์',
       lbl_top_font: 'ฟอนต์หัวข้อ (Top)',
       lbl_top_size: 'ขนาดหัวข้อ (Top)',
       lbl_bottom_font: 'ฟอนต์ท้าย (Bottom)',
@@ -2998,7 +3017,11 @@
       ph_top_label: 'Product Title / Department',
       ph_bottom_label: 'Price / Lot / Asset Tag',
       btn_back: 'Back',
+      btn_ack: 'Acknowledge',
       tip_back_gallery: 'Back',
+      tip_main_reader: 'Minimize and read barcode/text from screen (Alt+Shift+R)',
+      btn_lookup: 'Lookup',
+      tip_lookup_meta: 'Look up product/standard metadata and embed into exported files',
       lbl_top_font: 'Top Font',
       lbl_top_size: 'Top font size',
       lbl_bottom_font: 'Bottom Font',
@@ -3458,6 +3481,9 @@
     qsa('[data-panel]').forEach(p => p.classList.toggle('hidden', p.getAttribute('data-panel') !== 'content'));
     syncFormFromState();
     requestRender();
+    if (!state.config.comments || !state.config.customer) {
+      scheduleAutoLookup();
+    }
   }
 
   function openGallery() {
@@ -3549,6 +3575,42 @@
     renderTimer = setTimeout(requestRender, 16);
   }
 
+  function hexToLuminance(hex) {
+    const m = String(hex || '').trim().match(/^#?([0-9a-f]{6})$/i);
+    if (!m) return null;
+    const n = parseInt(m[1], 16);
+    const lin = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  }
+
+  function colorContrastRatio(fgHex, bgHex) {
+    const l1 = hexToLuminance(fgHex);
+    const l2 = hexToLuminance(bgHex);
+    if (l1 === null || l2 === null) return 21;
+    const hi = Math.max(l1, l2);
+    const lo = Math.min(l1, l2);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  function setOutputActionsEnabled(enabled) {
+    ['toggle-export-menu', 'copy-png', 'copy-svg', 'print-single'].forEach(act => {
+      const el = qs(`[data-action="${act}"]`);
+      if (el) el.disabled = !enabled;
+    });
+    if (!enabled) {
+      const expMenu = qs('[data-role="export-menu"]');
+      if (expMenu) expMenu.classList.add('hidden');
+    }
+    const stage = qs('[data-role="barcode-stage"]');
+    if (stage) {
+      stage.style.opacity = enabled ? '1' : '0.35';
+      stage.style.cursor = enabled ? 'grab' : 'not-allowed';
+    }
+  }
+
   async function requestRender() {
     const res = await api('render', state.config);
     state.lastRender = res;
@@ -3557,6 +3619,7 @@
     const pill = qs('[data-role="status-pill"]');
 
     stage.classList.toggle('checker', Boolean(state.config.transparentBg));
+    setOutputActionsEnabled(Boolean(res && res.ok));
 
     if (res.ok) {
       stage.innerHTML = res.svg;
@@ -3565,10 +3628,18 @@
         state.history[state.config.symbology] = JSON.parse(JSON.stringify(state.config));
         state.thumbs[state.config.symbology] = res.svg;
       }
-      if (res.warning) {
+      const lowContrast = !state.config.transparentBg
+        && colorContrastRatio(state.config.frontColor, state.config.backColor) < 3.0;
+      const contrastMsg = currentLang() === 'th'
+        ? 'สีแท่งกับพื้นหลังใกล้กันเกินไป — อาจสแกนไม่ติด'
+        : 'Low contrast between bars and background — may not scan';
+      const warnMsg = lowContrast
+        ? (res.warning ? `${contrastMsg} · ${res.warning}` : contrastMsg)
+        : res.warning;
+      if (warnMsg) {
         pill.className = 'status-pill status-warn';
-        pill.textContent = res.warning;
-        pill.setAttribute('data-tip', res.warning);
+        pill.textContent = warnMsg;
+        pill.setAttribute('data-tip', warnMsg);
       } else {
         pill.className = 'status-pill status-ok';
         pill.textContent = 'Valid';
@@ -3861,6 +3932,18 @@
       }
     });
 
+    qs('[data-action="main-reader"]').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const res = await api('context-read', {});
+        openDecodedResult(res);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     // Search
     qs('[data-role="gallery-search"]').addEventListener('input', (e) => {
       state.search = e.target.value;
@@ -3982,6 +4065,8 @@
         scheduleRender();
       });
     });
+
+    qs('[data-bind="data"]').addEventListener('input', scheduleAutoLookup);
 
     // Fix errors button
     qs('[data-action="fix-errors"]').addEventListener('click', async () => {
@@ -4358,9 +4443,71 @@
       }
     });
 
+    let lookupTimer = null;
+    function scheduleAutoLookup() {
+      clearTimeout(lookupTimer);
+      lookupTimer = setTimeout(() => {
+        if (state.view === 'editor' && (!state.config.comments || !state.config.customer)) {
+          lookupMetadata();
+        }
+      }, 650);
+    }
+
+    async function lookupMetadata() {
+      const sym = state.config.symbology;
+      const data = state.config.data;
+      if (!data) return;
+      const res = await api('lookup-metadata', { symbology: sym, data });
+      if (!res || !res.ok || !res.found) return;
+      if (state.config.symbology !== sym || state.config.data !== data) return;
+      let changed = false;
+      if (res.brand && !state.config.customer) {
+        state.config.customer = res.brand;
+        changed = true;
+      }
+      if (res.summary && !state.config.comments) {
+        state.config.comments = res.summary;
+        changed = true;
+      }
+      if (changed) {
+        syncFormFromState();
+        requestRender();
+      }
+    }
+
+    function showReaderErrorModal(msg) {
+      qs('#create-picker-modal').classList.add('hidden');
+      if (state.view !== 'gallery') {
+        openGallery();
+      }
+      const modal = qs('#reader-error-modal');
+      const titleEl = qs('[data-role="reader-err-title"]');
+      const msgEl = qs('[data-role="reader-err-msg"]');
+      const btnAck = qs('[data-action="reader-err-ack"]');
+      const isTh = currentLang() === 'th';
+      if (titleEl) {
+        titleEl.textContent = isTh ? 'ไม่สามารถอ่านบาร์โค้ดได้' : 'Unable to Read Barcode';
+      }
+      if (msgEl) {
+        msgEl.textContent = msg || (isTh
+          ? 'ไม่พบบาร์โค้ด, QR Code หรือข้อความที่อ่านได้ในบริเวณที่เลือก'
+          : 'No readable barcode, QR code, or text detected in the selected region.');
+      }
+      if (btnAck) {
+        btnAck.textContent = isTh ? 'รับทราบ' : 'Acknowledge';
+      }
+      modal.classList.remove('hidden');
+      if (btnAck) btnAck.focus();
+    }
+
+    qs('[data-action="reader-err-ack"]').addEventListener('click', () => {
+      qs('#reader-error-modal').classList.add('hidden');
+    });
+
     function openDecodedResult(r) {
       if (!r || !r.ok) {
-        if (r && !r.cancelled) toast((r && r.error) || 'No barcode detected');
+        if (r && r.cancelled) return;
+        showReaderErrorModal(r && r.error);
         return;
       }
       if (r.ocr && Array.isArray(r.matches)) {
@@ -4373,6 +4520,7 @@
       selectSymbology(r.symbology, true);
       state.config.data = r.data || '';
       openEditor();
+      if (!state.config.comments || !state.config.customer) lookupMetadata();
       toast(`Read: ${r.symbology}`);
     }
 
@@ -4493,6 +4641,10 @@
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         if (state.view === 'editor') {
           e.preventDefault();
+          if (!state.lastRender || !state.lastRender.ok) {
+            toast(currentLang() === 'th' ? 'กรุณาแก้ไขข้อมูลบาร์โค้ดให้ถูกต้องก่อนส่งออก' : 'Fix barcode errors before exporting');
+            return;
+          }
           const r = await api('export', { format: 'png', config: state.config });
           if (r.savedPath) toast(`Saved ${r.savedPath}`);
         }
@@ -4500,16 +4652,26 @@
         const tag = (document.activeElement && document.activeElement.tagName) || '';
         if (state.view === 'editor' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
           e.preventDefault();
+          if (!state.lastRender || !state.lastRender.ok) {
+            toast(currentLang() === 'th' ? 'กรุณาแก้ไขข้อมูลบาร์โค้ดให้ถูกต้องก่อนคัดลอก' : 'Fix barcode errors before copying');
+            return;
+          }
           const r = await api('copy-png', state.config);
           if (r.ok) toast(`Copied ${Math.round(state.config.resolutionDpi)} DPI PNG to clipboard`);
         }
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
         if (state.view === 'editor') {
           e.preventDefault();
+          if (!state.lastRender || !state.lastRender.ok) {
+            toast(currentLang() === 'th' ? 'กรุณาแก้ไขข้อมูลบาร์โค้ดให้ถูกต้องก่อนพิมพ์' : 'Fix barcode errors before printing');
+            return;
+          }
           qs('[data-action="print-single"]').click();
         }
       } else if (e.key === 'Escape') {
-        if (!createModal.classList.contains('hidden')) {
+        if (!qs('#reader-error-modal').classList.contains('hidden')) {
+          return;
+        } else if (!createModal.classList.contains('hidden')) {
           createModal.classList.add('hidden');
         } else if (!settingsModal.classList.contains('hidden')) {
           settingsModal.classList.add('hidden');
@@ -4643,6 +4805,19 @@
 
       btnDec.addEventListener('click', (e) => applyDelta(-1, e.shiftKey));
       btnInc.addEventListener('click', (e) => applyDelta(1, e.shiftKey));
+      inp.addEventListener('blur', () => {
+        const raw = parseFloat(inp.value);
+        const minAttr = parseFloat(inp.getAttribute('min'));
+        const maxAttr = parseFloat(inp.getAttribute('max'));
+        let val = Number.isFinite(raw) ? raw : (Number.isFinite(minAttr) ? minAttr : 0);
+        if (Number.isFinite(minAttr)) val = Math.max(minAttr, val);
+        if (Number.isFinite(maxAttr)) val = Math.min(maxAttr, val);
+        if (String(val) !== inp.value) {
+          inp.value = String(val);
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          inp.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      });
     });
     syncNumericSteppers();
   }

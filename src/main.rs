@@ -3,6 +3,7 @@
 mod audit;
 mod drag;
 mod encoders;
+mod lookup;
 mod models;
 mod render;
 mod screen_reader;
@@ -29,6 +30,7 @@ enum UserEvent {
     ContextCreate(Option<String>),
     NativeReadResult(Result<Option<(String, String)>, String>),
     NativeCreateResult { data: String, matches: Vec<serde_json::Value> },
+    MinimizeWindow,
     FocusWindow,
     QuitApp,
 }
@@ -1336,10 +1338,34 @@ fn launch_gui(startup_context_read: Option<bool>) {
                         responder.respond(resp);
                     });
                 }
+                "lookup-metadata" => {
+                    #[derive(Deserialize)]
+                    struct LookupReq {
+                        symbology: String,
+                        data: String,
+                    }
+                    match serde_json::from_slice::<LookupReq>(&body) {
+                        Ok(req) => {
+                            std::thread::spawn(move || {
+                                let res = lookup::lookup_barcode_metadata(&req.symbology, &req.data);
+                                responder.respond(build_json_response(&res));
+                            });
+                        }
+                        Err(e) => {
+                            responder.respond(build_json_response(&serde_json::json!({
+                                "ok": false,
+                                "error": format!("Invalid lookup payload: {}", e)
+                            })));
+                        }
+                    }
+                }
                 "context-read" => {
                     let p_read = proxy_for_read.clone();
                     std::thread::spawn(move || {
-                        let res = screen_reader::capture_and_decode_screen_region();
+                        let initial_hwnd = screen_reader::get_foreground_hwnd_raw();
+                        let _ = p_read.send_event(UserEvent::MinimizeWindow);
+                        std::thread::sleep(std::time::Duration::from_millis(240));
+                        let res = screen_reader::capture_and_decode_from_hwnd(initial_hwnd);
                         let _ = p_read.send_event(UserEvent::FocusWindow);
                         let resp = match res {
                             Ok(Some((sym, data))) if sym == "__ocr__" => {
@@ -1508,6 +1534,9 @@ fn launch_gui(startup_context_read: Option<bool>) {
             }
             Event::UserEvent(UserEvent::StartDrag(file_path)) => {
                 drag::start_file_drag(&file_path);
+            }
+            Event::UserEvent(UserEvent::MinimizeWindow) => {
+                window.set_minimized(true);
             }
             Event::UserEvent(UserEvent::FocusWindow) => {
                 window.set_minimized(false);

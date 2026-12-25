@@ -273,6 +273,24 @@ pub fn render_svg(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
         geom.width_mm, geom.height_mm, geom.width_mm, geom.height_mm
     );
 
+    let title_meta = if !cfg.comments.trim().is_empty() {
+        cfg.comments.trim().to_string()
+    } else if !cfg.customer.trim().is_empty() {
+        format!("{} - {}", cfg.customer.trim(), geom.normalized_data)
+    } else {
+        geom.normalized_data.clone()
+    };
+    let _ = write!(
+        svg,
+        r#"<title>{}</title><desc>{}</desc><metadata><barcode:info xmlns:barcode="https://bacode.studio/ns" symbology="{}" data="{}" customer="{}" description="{}"/></metadata>"#,
+        xml_escape(&title_meta),
+        xml_escape(cfg.comments.trim()),
+        xml_escape(&cfg.symbology),
+        xml_escape(&geom.normalized_data),
+        xml_escape(cfg.customer.trim()),
+        xml_escape(cfg.comments.trim()),
+    );
+
     svg.push_str(r#"<g id="barcode-artwork">"#);
 
     if !cfg.transparent_bg {
@@ -575,6 +593,19 @@ pub fn render_png(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> Result<Vec<u8>
             unit: png::Unit::Meter,
         }));
 
+        let _ = encoder.add_itxt_chunk("Software".into(), "Bacode Studio".into());
+        let _ = encoder.add_itxt_chunk("Barcode-Symbology".into(), cfg.symbology.clone());
+        let _ = encoder.add_itxt_chunk("Barcode-Data".into(), geom.normalized_data.clone());
+        if !cfg.customer.trim().is_empty() {
+            let _ = encoder.add_itxt_chunk("Author".into(), cfg.customer.trim().to_string());
+        }
+        if !cfg.comments.trim().is_empty() {
+            let _ = encoder.add_itxt_chunk("Description".into(), cfg.comments.trim().to_string());
+            let _ = encoder.add_itxt_chunk("Title".into(), cfg.comments.trim().to_string());
+        } else {
+            let _ = encoder.add_itxt_chunk("Title".into(), geom.normalized_data.clone());
+        }
+
         if use_grayscale {
             if cfg.transparent_bg {
                 encoder.set_color(png::ColorType::GrayscaleAlpha);
@@ -654,7 +685,16 @@ pub fn render_eps(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> String {
     let mut eps = String::with_capacity(geom.bars.len() * 40 + 512);
     let _ = writeln!(eps, "%!PS-Adobe-3.0 EPSF-3.0");
     let _ = writeln!(eps, "%%Creator: Bacode Studio (Rust)");
-    let _ = writeln!(eps, "%%Title: ({})", ps_escape(&geom.normalized_data));
+    let eps_title = if !cfg.comments.trim().is_empty() {
+        cfg.comments.trim()
+    } else {
+        geom.normalized_data.as_str()
+    };
+    let _ = writeln!(eps, "%%Title: ({})", ps_escape(eps_title));
+    let _ = writeln!(eps, "%%Subject: ({} | {})", ps_escape(&cfg.symbology), ps_escape(&geom.normalized_data));
+    if !cfg.customer.trim().is_empty() {
+        let _ = writeln!(eps, "%%For: ({})", ps_escape(cfg.customer.trim()));
+    }
     let _ = writeln!(eps, "%%BoundingBox: 0 0 {} {}", w_pt.ceil() as i32, h_pt.ceil() as i32);
     let _ = writeln!(eps, "%%HiResBoundingBox: 0.0000 0.0000 {:.4} {:.4}", w_pt, h_pt);
     if !online && cfg.k100_overprint {
@@ -970,6 +1010,24 @@ pub fn render_pdf(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> Vec<u8> {
         5,
         "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
     );
+    let pdf_title = if !cfg.comments.trim().is_empty() {
+        cfg.comments.trim()
+    } else {
+        geom.normalized_data.as_str()
+    };
+    push_obj(
+        &mut pdf,
+        &mut offsets,
+        6,
+        &format!(
+            "<< /Title ({}) /Subject ({} | {}) /Author ({}) /Keywords ({}) /Creator (Bacode Studio) >>",
+            ps_escape(pdf_title),
+            ps_escape(&cfg.symbology),
+            ps_escape(&geom.normalized_data),
+            ps_escape(cfg.customer.trim()),
+            ps_escape(&format!("{}, {}", cfg.symbology, geom.normalized_data))
+        ),
+    );
 
     let xref_pos = pdf.len();
     pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", offsets.len() + 1).as_bytes());
@@ -978,7 +1036,7 @@ pub fn render_pdf(geom: &BarcodeGeometry, cfg: &BarcodeConfig) -> Vec<u8> {
     }
     pdf.extend_from_slice(
         format!(
-            "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n",
+            "trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n{}\n%%EOF\n",
             xref_pos
         )
         .as_bytes(),
@@ -1216,5 +1274,31 @@ mod tests {
         assert!(svg_editable.contains("<text "));
         assert!(svg_editable.contains("50.-"));
         assert!(svg_editable.contains(r#"font-weight="700""#));
+    }
+
+    #[test]
+    fn export_formats_embed_metadata() {
+        let mut cfg = BarcodeConfig::default();
+        cfg.symbology = "ean-13".into();
+        cfg.data = "8857200707558".into();
+        cfg.customer = "Test Brand".into();
+        cfg.comments = "Salted King Mackerel · GS1 Thailand".into();
+        let geom = build_geometry(&cfg).unwrap();
+
+        let svg = render_svg(&geom, &cfg);
+        assert!(svg.contains("<metadata>"));
+        assert!(svg.contains("Salted King Mackerel"));
+        assert!(svg.contains("Test Brand"));
+
+        let eps = render_eps(&geom, &cfg);
+        assert!(eps.contains("%%Title: (Salted King Mackerel"));
+        assert!(eps.contains("%%For: (Test Brand)"));
+
+        let pdf = String::from_utf8_lossy(&render_pdf(&geom, &cfg)).to_string();
+        assert!(pdf.contains("/Info 6 0 R"));
+        assert!(pdf.contains("/Title (Salted King Mackerel"));
+
+        let png = render_png(&geom, &cfg).unwrap();
+        assert!(png.windows(4).any(|w| w == b"iTXt"));
     }
 }

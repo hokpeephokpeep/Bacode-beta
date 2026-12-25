@@ -160,9 +160,15 @@ unsafe extern "system" fn wait_badge_wnd_proc(
     }
 }
 
-fn wait_for_target_window_auto() -> bool {
+pub fn get_foreground_hwnd_raw() -> isize {
+    unsafe { GetForegroundWindow().0 as isize }
+}
+
+fn wait_for_target_window_auto(initial_hwnd_raw: Option<isize>) -> bool {
     unsafe {
-        let initial_hwnd = GetForegroundWindow();
+        let initial_hwnd = initial_hwnd_raw
+            .map(|h| HWND(h as *mut std::ffi::c_void))
+            .unwrap_or_else(|| GetForegroundWindow());
         let Ok(hinst) = GetModuleHandleW(None) else {
             return true;
         };
@@ -831,7 +837,11 @@ fn map_format_to_symbology(fmt: BarcodeFormat, text: &str) -> String {
 }
 
 pub fn capture_and_decode_screen_region() -> Result<Option<(String, String)>, String> {
-    if !wait_for_target_window_auto() {
+    capture_and_decode_from_hwnd(get_foreground_hwnd_raw())
+}
+
+pub fn capture_and_decode_from_hwnd(initial_hwnd_raw: isize) -> Result<Option<(String, String)>, String> {
+    if !wait_for_target_window_auto(Some(initial_hwnd_raw)) {
         return Ok(None);
     }
 
